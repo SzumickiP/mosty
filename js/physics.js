@@ -56,6 +56,14 @@
 
   const RING_MARGIN = 0.6;   // m – tyle od krawędzi obręczy musi przelecieć środek pojazdu
 
+  // Strefy, w których nie wolno budować
+  const ZONES = {
+    linia:   { name: 'Linia energetyczna' },
+    tor:     { name: 'Tor wodny dla łodzi' },
+    suwnica: { name: 'Suwnica portowa' },
+  };
+  const SHELL_RADIUS = 1.5;  // m – pocisk niszczy belki i liny, których środek jest tak blisko
+
   const SUBSTEPS = 40;
   const JOINT_MASS = 6;
   const BREAK_TAU = 0.04; // s – wygładzanie siły przed sprawdzeniem zerwania
@@ -75,6 +83,7 @@
       this.brokenCount = 0;
       this.detonated = false;
       this.explosions = [];
+      this.shellsHit = new Set();
 
       const anchorSet = new Set(level.anchors.map(a => key(a[0], a[1])));
       const index = new Map();
@@ -348,6 +357,7 @@
     step(dt) {
       this.spawnVehicles();
       this.updateTargets();
+      if (this.level.shells) this.updateShells();
       const h = dt / SUBSTEPS;
       for (let s = 0; s < SUBSTEPS; s++) this.substep(h);
       this.time += dt;
@@ -677,6 +687,25 @@
       return null;
     }
 
+    // Ostrzał: pocisk spada, gdy pierwszy sojusznik minie at; niszczy belki i liny (nie jezdnię) wokół (x, y).
+    // Zniszczone tak elementy nie liczą się jako pęknięte z przeciążenia.
+    updateShells() {
+      const lead = this.vehicles.find(v => v.team === 'ally');
+      if (!lead || lead.state !== 'active') return;
+      for (const sh of this.level.shells) {
+        if (this.shellsHit.has(sh) || Math.max(lead.w1.x, lead.w2.x) < sh.at) continue;
+        this.shellsHit.add(sh);
+        this.explosions.push({ x: sh.x, y: sh.y, t: this.time });
+        for (const c of this.constraints.slice()) {
+          if (!c.beam || c.broken || c.type === 'road') continue;
+          const a = this.particles[c.a], b = this.particles[c.b];
+          if (Math.hypot((a.x + b.x) / 2 - sh.x, (a.y + b.y) / 2 - sh.y) > SHELL_RADIUS) continue;
+          this.breakBeam(c, true);
+          this.brokenCount--;
+        }
+      }
+    }
+
     // Wysadza wszystkie ładunki naraz: zrywa zaminowane elementy i odpycha pobliskie węzły
     detonate() {
       if (this.detonated) return false;
@@ -774,13 +803,30 @@
     if (!validPoint(level, a) || !validPoint(level, b)) return 'Tu nie można postawić węzła';
     if (Math.hypot(a[0] - b[0], a[1] - b[1]) > mat.maxLen + 1e-6) return `Za długi element – maks. ${mat.maxLen} m`;
     if (crossesTerrain(level, a, b)) return 'Element nie może przechodzić przez skałę';
+    if (level.banned && level.banned.includes(type)) return `Na tej planszy niedostępne: ${mat.name.toLowerCase()}`;
+    for (const z of level.zones || []) {
+      if (segRect(a[0], a[1], b[0], b[1], z, -0.05)) return `Strefa zakazu budowy: ${ZONES[z.kind].name.toLowerCase()}`;
+    }
     return null;
+  }
+  // Limit liczby elementów danego rodzaju na planszy (level.limit = { steel: 12 })
+  function limitError(level, beams) {
+    for (const [type, max] of Object.entries(level.limit || {})) {
+      if (beams.filter(b => b.type === type).length > max) return `Limit na tej planszy: ${MATERIALS[type].name.toLowerCase()} – najwyżej ${max}`;
+    }
+    return null;
+  }
+  // Ładunku nie można założyć na element, którego środek leży w strefie level.noCharge
+  function chargeError(level, b) {
+    if (b.type === 'road') return 'Ładunek można założyć tylko na belkę lub linę';
+    const x = (b.a[0] + b.b[0]) / 2, y = (b.a[1] + b.b[1]) / 2;
+    return (level.noCharge || []).some(z => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1) ? 'Pod obserwacją wroga – tu nie założysz ładunku' : null;
   }
   function designCost(beams) {
     return Math.round(beams.reduce((s, b) => s + Math.hypot(b.a[0] - b.b[0], b.a[1] - b.b[1]) * MATERIALS[b.type].cost, 0));
   }
 
-  const Geo = { pointInPoly, distToSeg, insideTerrain, isAnchor, inBuildArea, validPoint, crossesTerrain, checkBeam, designCost, samePt };
+  const Geo = { pointInPoly, distToSeg, insideTerrain, isAnchor, inBuildArea, validPoint, crossesTerrain, checkBeam, limitError, chargeError, designCost, samePt };
 
-  global.Physics = { Sim, MATERIALS, VEHICLES, SHIPS, key, Geo, DRAW: { SHIP_APPROACH, SHIP_PASS, RAISE_TIME } };
+  global.Physics = { Sim, MATERIALS, VEHICLES, SHIPS, ZONES, key, Geo, SHELL_RADIUS, DRAW: { SHIP_APPROACH, SHIP_PASS, RAISE_TIME } };
 })(typeof window !== 'undefined' ? window : globalThis);

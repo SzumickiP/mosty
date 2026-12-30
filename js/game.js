@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { Sim, MATERIALS, VEHICLES, SHIPS, key, Geo } = window.Physics;
+  const { Sim, MATERIALS, VEHICLES, SHIPS, ZONES, SHELL_RADIUS, key, Geo } = window.Physics;
   const DRAW = window.Physics.DRAW;
 
   // Dwie wersje gry: każda ma własne plansze, rozdziały i zapis postępów
@@ -166,6 +166,8 @@
     if (err) { toast(err); return false; }
     const existing = S.beams.findIndex(x => (same(x.a, a) && same(x.b, b)) || (same(x.a, b) && same(x.b, a)));
     if (existing >= 0 && S.beams[existing].type === type) return true;
+    const limit = Geo.limitError(S.level, S.beams.filter((_, i) => i !== existing).concat({ a, b, type }));
+    if (limit) { toast(limit); return false; }
     pushHistory();
     if (existing >= 0) S.beams.splice(existing, 1);
     S.beams.push({ a: [a[0], a[1]], b: [b[0], b[1]], type });
@@ -196,7 +198,8 @@
     const i = beamAt(wx, wy);
     if (i < 0) return;
     const b = S.beams[i];
-    if (b.type === 'road') { toast('Ładunek można założyć tylko na belkę lub linę'); return; }
+    const err = Geo.chargeError(S.level, b);
+    if (err && !b.charge) { toast(err); return; }
     if (!b.charge && chargeCount() >= S.level.charges) {
       toast(`Masz tylko ${S.level.charges} ${plural(S.level.charges, 'ładunek', 'ładunki', 'ładunków')}`);
       return;
@@ -277,6 +280,18 @@
     return Object.entries(counts).map(([t, n]) => (n > 1 ? `${n}× ` : '') + VEHICLES[t].name.toLowerCase()).join(', ');
   };
 
+  // Dodatkowe reguły planszy pokazywane pod podpowiedzią
+  function rulesText(lv) {
+    const out = [];
+    const kinds = [...new Set((lv.zones || []).map(z => ZONES[z.kind].name.toLowerCase()))];
+    if (kinds.length) out.push(`🚫 <b>Zakaz budowy:</b> ${kinds.join(', ')}`);
+    if ((lv.spec.hang || []).length) out.push('🪨 <b>Kotwy na wiszących skałach</b> – podwieś jezdnię na linach');
+    for (const [t, n] of Object.entries(lv.limit || {})) out.push(`🔢 <b>Limit:</b> ${MATERIALS[t].name.toLowerCase()} – najwyżej ${n}`);
+    if (lv.shells) out.push('🎯 <b>Ostrzał:</b> w trakcie przejazdu pocisk zniszczy belki i liny w zaznaczonym kole');
+    if (lv.noCharge) out.push('👁 <b>Pod obserwacją wroga:</b> w szarej strefie nie założysz dynamitu');
+    return out.join(' · ');
+  }
+
   function setHint() {
     const lv = S.level;
     if (S.mode === 'build') {
@@ -306,6 +321,8 @@
             : `<b>Cel:</b> przeprowadź pojazd (${VEHICLES[lv.vehicle].name.toLowerCase()}) na drugą stronę, do flagi. ${lv.hint}<br>`) +
           `Kliknij węzeł lub <b>czerwoną kotwę</b>, potem punkt siatki. Prawy przycisk – anuluj / usuń.`;
       }
+      const rules = rulesText(lv);
+      if (rules) $('hint').innerHTML += '<br>' + rules;
     } else if (!lv.military && !lv.drawbridge && !lv.jump) {
       $('hint').innerHTML = `<b>Test:</b> kolory pokazują naprężenie elementów. Spacja – powrót do budowy.`;
     } else {
@@ -788,6 +805,11 @@
     document.body.classList.toggle('testing', S.mode === 'test');
     $('tool-charge').classList.toggle('hidden', !military());
     $('tool-counter').classList.toggle('hidden', S.variant !== 'drawbridge');
+    for (const t of ['road', 'steel', 'cable', 'counter']) {
+      const max = (S.level.limit || {})[t];
+      $('info-' + t).textContent = max == null ? `${MATERIALS[t].cost} zł/m · ≤${MATERIALS[t].maxLen} m`
+        : `${S.beams.filter(b => b.type === t).length} / ${max} szt. · ≤${MATERIALS[t].maxLen} m`;
+    }
     if (military()) $('info-charge').textContent = `${chargeCount()} / ${S.level.charges}`;
     const t = $('btn-test');
     t.textContent = S.mode === 'test' ? '■ Stop' : '▶ Testuj';
@@ -1368,6 +1390,77 @@
     }
   }
 
+  // Strefy zakazu budowy, pola ostrzału i miejsca pod obserwacją wroga
+  function drawZones() {
+    const s = S.view.s, build = S.mode === 'build', t = performance.now() / 1000;
+    const box = (z) => { const [x0, y1] = W2S(z.x0, z.y1), [x1, y0] = W2S(z.x1, z.y0); return [x0, y1, x1 - x0, y0 - y1]; };
+    const hatch = ([x, y, w, h], fill, stroke) => {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+      ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1.5, s * 0.08);
+      ctx.beginPath();
+      for (let k = -h; k < w; k += s * 0.7) { ctx.moveTo(x + k, y + h); ctx.lineTo(x + k + h, y); }
+      ctx.stroke();
+      ctx.restore();
+    };
+    const label = (text, x, y, color) => {
+      ctx.font = `600 ${Math.max(10, Math.min(13, s * 0.5))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(text).width + 10;
+      ctx.fillStyle = 'rgba(15,26,38,0.8)'; ctx.fillRect(x - w / 2, y - 9, w, 18);
+      ctx.fillStyle = color; ctx.fillText(text, x, y);
+    };
+    for (const z of S.level.zones || []) {
+      const b = box(z), [x, y, w, h] = b;
+      if (build) {
+        hatch(b, 'rgba(229,83,75,0.10)', 'rgba(229,83,75,0.28)');
+        ctx.strokeStyle = 'rgba(229,83,75,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+      }
+      if (z.kind === 'linia') {
+        // przewody między izolatorami na brzegach strefy
+        ctx.strokeStyle = build ? 'rgba(255,220,120,0.9)' : '#2b2d31'; ctx.lineWidth = Math.max(1, s * 0.05);
+        for (const k of [0.1, 0.3]) {
+          const wy = y + h * k;
+          ctx.beginPath(); ctx.moveTo(x, wy); ctx.quadraticCurveTo(x + w / 2, wy + s * 0.5, x + w, wy); ctx.stroke();
+          for (const ix of [x, x + w]) { ctx.fillStyle = '#8fd0c6'; ctx.beginPath(); ctx.arc(ix, wy, Math.max(2.5, s * 0.13), 0, Math.PI * 2); ctx.fill(); }
+        }
+        if (build) label('⚡ linia energetyczna', x + w / 2, y + h * 0.6, '#ffd978');
+      } else if (z.kind === 'tor') {
+        const [bx, by] = W2S((z.x0 + z.x1) / 2 + Math.sin(t * 0.5) * (z.x1 - z.x0) * 0.2, S.level.water);
+        const bob = Math.sin(t * 2) * s * 0.05;
+        ctx.fillStyle = '#8c4a2f';
+        ctx.beginPath(); ctx.moveTo(bx - s * 0.9, by - s * 0.3 + bob); ctx.lineTo(bx + s * 0.9, by - s * 0.3 + bob); ctx.lineTo(bx + s * 0.55, by + s * 0.15 + bob); ctx.lineTo(bx - s * 0.55, by + s * 0.15 + bob); ctx.fill();
+        ctx.fillStyle = '#f2f2f2';
+        ctx.beginPath(); ctx.moveTo(bx - s * 0.05, by - s * 1.7 + bob); ctx.lineTo(bx - s * 0.05, by - s * 0.4 + bob); ctx.lineTo(bx + s * 0.75, by - s * 0.4 + bob); ctx.fill();
+        if (build) label('⛵ tor wodny', x + w / 2, y + h / 2, '#a9daf5');
+      } else if (z.kind === 'suwnica' && build) {   // na czas testu suwnica odjeżdża
+        ctx.fillStyle = 'rgba(240,180,60,0.85)';
+        ctx.fillRect(x, y, w, Math.max(3, s * 0.3));
+        const hx = x + w * (0.5 + 0.3 * Math.sin(t * 0.6));
+        ctx.fillRect(hx - s * 0.3, y, s * 0.6, s * 0.5);
+        ctx.strokeStyle = '#2b2d31'; ctx.lineWidth = Math.max(1, s * 0.05);
+        ctx.beginPath(); ctx.moveTo(hx, y + s * 0.5); ctx.lineTo(hx, y + h * 0.6); ctx.stroke();
+        label('🏗 suwnica', x + w / 2, y + h * 0.3, '#ffd978');
+      }
+    }
+    if (!build) return;
+    for (const z of S.level.noCharge || []) {
+      const [x, y0, w, h0] = box(z);
+      const [, top] = W2S(0, S.level.build.y1), y = Math.max(y0, top), h = y0 + h0 - y;
+      ctx.fillStyle = 'rgba(200,205,215,0.10)'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(210,215,225,0.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+      label('👁 bez dynamitu', x + w / 2, y + 26, '#dfe5ec');
+    }
+    for (const sh of S.level.shells || []) {
+      const [x, y] = W2S(sh.x, sh.y), r = SHELL_RADIUS * s;
+      ctx.fillStyle = 'rgba(255,120,40,0.14)'; ctx.strokeStyle = 'rgba(255,140,60,0.95)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - r * 1.25, y); ctx.lineTo(x + r * 1.25, y); ctx.moveTo(x, y - r * 1.25); ctx.lineTo(x, y + r * 1.25); ctx.stroke();
+      label('🎯 ostrzał', x, y + (sh.y < S.level.start.y ? r + 14 : -r - 14), '#ffb27a');
+    }
+  }
+
   function drawFlag(fx) {
     const x = fx != null ? fx : S.level.finish;
     const gy = groundY(x);
@@ -1651,7 +1744,7 @@
       const i = beamAt(S.mouse[0], S.mouse[1]);
       if (i >= 0) {
         const b = S.beams[i];
-        const ok = S.tool === 'delete' || b.type !== 'road';
+        const ok = S.tool === 'delete' || !Geo.chargeError(S.level, b);
         beamPath(b.a[0], b.a[1], b.b[0], b.b[1]);
         ctx.strokeStyle = S.tool === 'delete' ? 'rgba(229,83,75,0.8)' : ok ? 'rgba(255,191,90,0.7)' : 'rgba(229,83,75,0.5)';
         ctx.lineWidth = s * 0.5; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
@@ -1772,6 +1865,7 @@
         drawGrid(w, h);
       }
       drawPylons();
+      drawZones();
       drawFlag();
       if (S.level.drawbridge && S.sim && S.sim.vehicles.some(v => v.dir < 0)) drawFlag(S.level.finishL);
       if (S.level.jump) drawRings(false);

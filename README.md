@@ -66,6 +66,13 @@ albo z prawej – więc most trzeba opuścić. Kolejne rozdziały wprowadzają:
 - **filary w nurcie** – zawias stoi na filarze, a od brzegu trzeba zbudować nieruchomy most dojazdowy,
 - **brzegi na różnych wysokościach** – skrzydła muszą być pochylone.
 
+W tych trzech wersjach część plansz ma dodatkowe reguły, zaznaczone na siatce i opisane w podpowiedzi:
+- **strefy zakazu budowy** – linia energetyczna nad mostem, tor wodny pod nim, suwnica w porcie,
+- **wiszące skały** – kotwy nad przepaścią, na których można podwiesić jezdnię na linach,
+- **limity** – najwyższa liczba belek albo lin na planszy,
+- **ostrzał** (militarna) – w trakcie przejazdu pocisk niszczy belki i liny w zaznaczonym kole,
+- **obserwacja wroga** (militarna) – strefa, w której nie można założyć dynamitu.
+
 **Skocznia** – 45 plansz w pięciu rozdziałach. Rozpędzony pojazd wjeżdża na zbudowaną rampę i przeskakuje
 przepaść. Kotwy są tylko w kilku miejscach, więc rampę trzeba czasem wysunąć nad przepaść z kotew na ścianie
 albo zbudować też rampę lądowania. Każdy rozdział dokłada coś nowego:
@@ -96,5 +103,5 @@ We wszystkich wersjach kolejna plansza odblokowuje się po przejściu poprzednie
 2. Uruchom `node tools/budzety.js` – narzędzie sprawdzi, czy każdą planszę da się przejść,
    i zapisze nowe budżety do `js/budgets.js`. `node tools/budzety.js 12 m3 z5 s2` sprawdza tylko
    wybrane plansze, a `ZAPISZ=1 node tools/budzety.js z5` dodatkowo dopisuje ich budżety.
-3. Po zmianie układu planszy skoczni zwiększ jej `rev`. Stare konstrukcje i wyniki graczy na tej planszy
+3. Po zmianie układu planszy zwiększ jej `rev`. Stare konstrukcje i wyniki graczy na tej planszy
    przestaną być wtedy wczytywane, bo nie pasują do nowego układu.

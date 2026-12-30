@@ -97,9 +97,9 @@ function* combos(arr, n, start = 0, acc = []) {
   for (let i = start; i < arr.length; i++) { acc.push(arr[i]); yield* combos(arr, n, i + 1, acc); acc.pop(); }
 }
 
-function findCharges(snapshot, maxCharges) {
+function findCharges(snapshot, maxCharges, beams) {
   const targets = [];
-  snapshot.constraints.forEach((c, i) => { if (c.beam && c.type !== 'road') targets.push(i); });
+  snapshot.constraints.forEach((c, i) => { if (c.beam && !c.broken && !Geo.chargeError(snapshot.level, beams[i])) targets.push(i); });
   const singles = [];
   for (const i of targets) {
     const r = blowUp(snapshot, [i]);
@@ -140,7 +140,26 @@ function candidate(level, opt) {
 
   const dir = opt.side === 'above' ? 1 : -1;
   const truss = [];
-  if (opt.kind === 'warren') {
+  if (opt.kind === 'none') {
+    // sama jezdnia – trzymają ją tylko liny i zastrzały
+  } else if (opt.sides) {
+    // Kratownica Warrena, w której każde przęsło między podporami może iść nad albo pod jezdnią
+    const sup = [xL, ...pillars.flatMap(p => [p[0], p[1]]), xR];
+    let prev = null;
+    for (let i = 0; i < deck.length - 1; i++) {
+      const a = deck[i], b = deck[i + 1];
+      const span = sup.findIndex((x, j) => a[0] >= x && a[0] < sup[j + 1]);
+      const main = pillars.length ? Math.floor(span / 2) : 0;
+      const d = opt.sides[main % opt.sides.length];
+      const t = [(a[0] + b[0]) / 2, Math.round((a[1] + b[1]) / 2) + d * opt.h];
+      if (!Number.isInteger(t[0])) return null;
+      if (span % 2 && b[0] - a[0] === 2) { prev = null; continue; }   // nad filarem kratownica jest zbędna
+      add(a, t, 'steel');
+      add(t, b, 'steel');
+      if (prev && prev.d === d) add(prev.t, t, 'steel');
+      prev = { t, d };
+    }
+  } else if (opt.kind === 'warren') {
     // Kratownica Warrena: węzły pasa nad środkami przęseł jezdni
     for (let i = 0; i < deck.length - 1; i++) {
       const a = deck[i], b = deck[i + 1];
@@ -165,6 +184,15 @@ function candidate(level, opt) {
     beams.splice(0, beams.length, ...beams.filter(b => truss.some(t => Geo.samePt(t, b.a) || Geo.samePt(t, b.b)) || b.type === 'road'));
   }
   for (let i = 0; i < truss.length - 1; i++) add(truss[i], truss[i + 1], 'steel');
+
+  // Liny z wiszących skał do najbliższych węzłów jezdni
+  if (opt.hang) {
+    const tops = level.anchors.filter(a => (s.hang || []).some(r => a[1] === r.y && (a[0] === xL + r.x || a[0] === xL + r.x + r.w)));
+    for (const d of deck.slice(1, -1)) {
+      if (Geo.isAnchor(level, d)) continue;
+      tops.filter(a => !Geo.checkBeam(level, a, d, 'cable')).sort((a, b) => dist(a, d) - dist(b, d)).slice(0, opt.hang).forEach(a => add(a, d, 'cable'));
+    }
+  }
 
   // Wieże na filarach: słupy od kotew do jezdni, przekątne w każdym piętrze
   for (const [x0, x1, top] of pillars) {
@@ -202,6 +230,7 @@ function candidate(level, opt) {
   }
 
   for (const b of beams) if (Geo.checkBeam(level, b.a, b.b, b.type)) return null;
+  if (Geo.limitError(level, beams)) return null;
   return beams;
 }
 
@@ -307,6 +336,7 @@ function drawCandidate(level, opt) {
       if (!n) return null;
     }
   }
+  if (Geo.limitError(level, beams)) return null;
   for (const b of beams) if (Geo.checkBeam(level, b.a, b.b, b.type)) return null;
   return beams;
 }
@@ -324,7 +354,7 @@ function drawOptions(level) {
   const appHs = level.spans.length ? [2, 3] : [0];
   for (const step of [2, 3]) {
     for (const h of [0, 1, 2]) {
-      for (const a of [0, 1, 2, 3]) {
+      for (const a of level.rev > 1 ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]) {
         if (!h && !a) continue;
         for (const tl of tails) for (const c of cables) for (const appH of appHs) {
           opts.push(Object.assign({ kind: 'skrzydło', step, side: h ? 'below' : 'above', h, a, links: 0, cables: c, appH }, tl));
@@ -592,6 +622,25 @@ function allCandidates(level) {
       }
     }
   }
+  // Plansze ze strefami, wiszącymi skałami, limitami albo ostrzałem: więcej rodzajów mostów
+  if (level.rev > 1) {
+    const extra = [];
+    const spans = (level.spec.pillars || []).length + 1;
+    const patterns = [];
+    for (let m = 0; m < 1 << spans; m++) patterns.push(Array.from({ length: spans }, (_, i) => (m >> i & 1 ? 1 : -1)));
+    const hangs = level.spec.hang ? [0, 1, 2] : [0];
+    for (const step of [2, 3, 4]) for (const links of [0, 1, 2]) for (const hang of hangs) {
+      extra.push({ kind: 'none', step, side: 'above', h: 0, links, hang });
+      for (const h of [1, 2, 3, 4]) {
+        for (const sides of patterns) extra.push({ kind: 'warren', step, side: 'mieszana', sides, h, links, hang });
+        if (hang) for (const side of ['above', 'below']) extra.push({ kind: 'pratt', step, side, h, links, hang });
+      }
+    }
+    for (const opt of extra) {
+      const beams = candidate(level, opt);
+      if (beams) cands.push({ opt, beams, cost: Geo.designCost(beams) });
+    }
+  }
   return cands.sort((a, b) => a.cost - b.cost);
 }
 
@@ -610,7 +659,7 @@ function solve(level) {
     if (level.military) {
       const crossed = alliesCross(level, c.beams);
       if (!crossed) continue;
-      const charges = findCharges(crossed.sim, level.charges);
+      const charges = findCharges(crossed.sim, level.charges, c.beams);
       if (!charges) continue;
       const beams = c.beams.map((b, i) => (charges.includes(i) ? { ...b, charge: true } : b));
       return { ...c, beams, charges, maxStress: crossed.maxStress, tested, total: cands.length };
@@ -644,7 +693,7 @@ function main() {
         const extra = r.charges ? `, ładunki ${r.charges.length}/${lv.charges}` : '';
         const shape = lv.jump
           ? `rampa [${o.takeoff.prof}]${o.takeoff.lip !== lv.edgeL[0] ? ' nawis ' + (o.takeoff.lip - lv.edgeL[0]) : ''}${(o.mids || []).map(m => `, wyspa [${m}]`).join('')}, lądowanie ${o.landing ? `[${o.landing.prof}]${o.landing.e ? ' +' + o.landing.e + ' m' : ''}` : 'brak'}, skok ${r.jump.toFixed(1)} m, ${r.clean ? 'czysto' : 'WYWROTKA'}`
-          : lv.drawbridge ? `skrzydło, krok ${o.step}, dół ${o.h}, góra ${o.a}${o.tail ? `, ogon h${o.tailD} (bloki ${o.cw}${o.heavy ? '+warstwa' : ''})` : ''}${o.cables ? ', liny ' + o.cables : ''}${o.appH ? ', dojazd h' + o.appH : ''}` : `${o.kind}, krok ${o.step}, ${o.side === 'above' ? 'nad' : 'pod'}, h${o.h}, kotwy ${o.links}`;
+          : lv.drawbridge ? `skrzydło, krok ${o.step}, dół ${o.h}, góra ${o.a}${o.tail ? `, ogon h${o.tailD} (bloki ${o.cw}${o.heavy ? '+warstwa' : ''})` : ''}${o.cables ? ', liny ' + o.cables : ''}${o.appH ? ', dojazd h' + o.appH : ''}` : `${o.kind === 'none' ? 'bez kratownicy' : o.kind}, krok ${o.step}, ${o.sides ? o.sides.map(d => (d > 0 ? 'nad' : 'pod')).join('/') : o.side === 'above' ? 'nad' : 'pod'}, h${o.h}, kotwy ${o.links}${o.hang ? ', liny ' + o.hang : ''}`;
         console.log(`${num}. ${lv.name.padEnd(22)} budżet ${String(budget).padStart(6)}  wzorzec ${r.cost} (${shape}, naprężenie ${(r.maxStress * 100).toFixed(0)}%${extra})  [${r.tested}/${r.total}]`);
       } else {
         failed++;

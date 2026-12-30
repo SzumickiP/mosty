@@ -8,6 +8,12 @@
 //   pillars – skalne filary: x (parzyste, odległość od lewej krawędzi), top – wysokość szczytu
 //   vehicle – car | van | truck | tanker
 //   vehicles – zamiast vehicle: konwój kilku pojazdów jadących po kolei
+//   zones  – strefy zakazu budowy: x, w (od lewej krawędzi), y, h (wysokość bezwzględna), kind (Physics.ZONES)
+//   hang   – skały wiszące nad przepaścią: x, w, y – kotwy na obu dolnych rogach (na liny)
+//   limit  – najwyższa liczba elementów, np. { steel: 12 }; banned – niedostępne materiały, np. ['steel']
+//   shells – (militarne) ostrzał: x, y, at – pocisk spada, gdy pierwszy sojusznik minie at
+//   noCharge – (militarne) strefy, w których nie można założyć ładunku: x, w, y, h
+//   rev    – zwiększ po zmianie układu planszy: stare mosty i wyniki graczy przestają do niej pasować
 // Budżety liczy narzędzie tools/budzety.js i zapisuje w js/budgets.js.
 (function (global) {
   'use strict';
@@ -47,79 +53,78 @@
     // ---------- Rozdział 2: Wyzwania ----------
     { name: 'Pod górę', gap: 12, yL: 9, yR: 12, wallL: [3], wallR: [4], vehicle: 'van',
       hint: 'Tym razem trzeba wjechać wyżej.' },
-    { name: 'Dwa filary', gap: 18, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }], vehicle: 'car',
-      hint: 'Trzy krótkie przęsła są łatwiejsze niż jedno długie.' },
-    { name: 'Bez ścian', gap: 14, vehicle: 'van',
-      hint: 'Tylko dwie kotwy. Wysoka kratownica przenosi większe obciążenie.' },
+    { name: 'Dwa filary', rev: 2, gap: 18, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }], vehicle: 'car', zones: [{ x: 1, w: 4, y: 1.2, h: 8.3, kind: 'tor' }, { x: 8, w: 4, y: 1.2, h: 8.3, kind: 'tor' }, { x: 14, w: 3, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Pod mostem pływają łodzie. Cała konstrukcja musi zmieścić się nad jezdnią.' },
+    { name: 'Bez ścian', rev: 2, gap: 14, vehicle: 'van', zones: [{ x: 1, w: 12, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Tylko dwie kotwy, a pod spodem tor wodny. Zbuduj wysoką kratownicę nad jezdnią.' },
     { name: 'Wysoki filar', gap: 16, yL: 11, pillars: [{ x: 8, top: 3 }], vehicle: 'van',
       hint: 'Filar jest głęboko. Zbuduj na nim stalową wieżę usztywnioną przekątnymi.' },
-    { name: 'Głębokie kotwy', gap: 14, wallL: [6], wallR: [6], vehicle: 'van',
-      hint: 'Liny dobrze znoszą rozciąganie, a są tanie.' },
-    { name: 'Szeroko', gap: 20, pillars: [{ x: 10, top: 6 }], wallL: [3], wallR: [3], vehicle: 'van',
-      hint: 'Dwa przęsła po 10 metrów – każde potrzebuje własnej kratownicy.' },
+    { name: 'Głębokie kotwy', rev: 2, gap: 14, wallL: [6], wallR: [6], vehicle: 'van', hang: [{ x: 6, w: 2, y: 15 }], limit: { steel: 4, cable: 3 },
+      hint: 'Nad przepaścią wisi skała z kotwami. Stali jest mało, więc podwieś jezdnię na linach.' },
+    { name: 'Szeroko', rev: 2, gap: 20, pillars: [{ x: 10, top: 6 }], wallL: [3], wallR: [3], vehicle: 'van', zones: [{ x: 0, w: 10, y: 10.5, h: 4, kind: 'linia' }, { x: 12, w: 8, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Nad lewym przęsłem biegnie linia energetyczna, pod prawym pływają łodzie. Każde przęsło zbuduj inaczej.' },
     { name: 'Stromizna', gap: 12, yL: 9, yR: 13, wallL: [3], wallR: [3], vehicle: 'car',
       hint: 'Stromy podjazd. Rozłóż wzniesienie równo na całą długość.' },
-    { name: 'Krzywy filar', gap: 18, pillars: [{ x: 4, top: 7 }], wallL: [4], wallR: [4], vehicle: 'van',
-      hint: 'Filar nie stoi na środku. Dłuższe przęsło wymaga mocniejszej kratownicy.' },
-    { name: 'Trzy przęsła', gap: 22, pillars: [{ x: 6, top: 6 }, { x: 14, top: 6 }], vehicle: 'van',
-      hint: 'Dwa filary, trzy przęsła i dużo stali.' },
-    { name: 'Ciężki ładunek', gap: 14, wallL: [4], wallR: [4], vehicle: 'truck',
-      hint: 'Pierwsza ciężarówka. Jest prawie dwa razy cięższa od auta.' },
+    { name: 'Krzywy filar', rev: 2, gap: 18, pillars: [{ x: 4, top: 7 }], wallL: [4], wallR: [4], vehicle: 'van', zones: [{ x: 6, w: 12, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Długie przęsło nad torem wodnym: stal tylko nad jezdnią.' },
+    { name: 'Trzy przęsła', rev: 2, gap: 22, pillars: [{ x: 6, top: 6 }, { x: 14, top: 6 }], vehicle: 'van', zones: [{ x: 0, w: 7, y: 10.5, h: 4, kind: 'linia' }, { x: 8, w: 6, y: 1.2, h: 8.3, kind: 'tor' }, { x: 16, w: 6, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Trzy przęsła i trzy różne zakazy: raz pod jezdnią, raz nad nią, raz znów pod.' },
+    { name: 'Ciężki ładunek', rev: 2, gap: 14, wallL: [4], wallR: [4], vehicle: 'truck', zones: [{ x: 1, w: 12, y: 11.5, h: 4, kind: 'linia' }, { x: 1, w: 12, y: 1.2, h: 6.3, kind: 'tor' }],
+      hint: 'Ciężarówka, przewody nad mostem i łodzie pod nim. Zostaje wąski pas na niską, gęstą kratownicę.' },
 
     // ---------- Rozdział 3: Ciężki transport ----------
-    { name: 'Konwój', gap: 12, wallL: [3], wallR: [3], vehicle: 'truck',
-      hint: 'Krótko, ale ciężko. Zastrzały muszą być mocne.' },
-    { name: 'Filar dla ciężarówki', gap: 16, pillars: [{ x: 8, top: 6 }], vehicle: 'truck',
-      hint: 'Słupy na filarze przenoszą największe obciążenie.' },
+    { name: 'Konwój', rev: 2, gap: 12, vehicle: 'truck', zones: [{ x: 1, w: 10, y: 1.2, h: 8.3, kind: 'tor' }], hang: [{ x: 4, w: 4, y: 16 }],
+      hint: 'Bez kotew na ścianach. Zawieś jezdnię na linach ze skały nad przepaścią.' },
+    { name: 'Filar dla ciężarówki', rev: 2, gap: 16, vehicle: 'truck', hang: [{ x: 6, w: 4, y: 17 }],
+      hint: 'Filaru nie ma, jest za to wisząca skała. Liny są tanie i mocne.' },
     { name: 'Zjazd', gap: 16, yL: 13, yR: 10, wallL: [4], wallR: [3], pillars: [{ x: 8, top: 5 }], vehicle: 'truck',
       hint: 'Ciężarówka zjeżdża w dół. Jezdnia musi wytrzymać hamowanie.' },
-    { name: 'Dwa filary II', gap: 20, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }], vehicle: 'truck',
-      hint: 'Wykorzystaj oba filary.' },
-    { name: 'Nad rwącą rzeką', gap: 14, wallL: [5], wallR: [5], vehicle: 'truck',
-      hint: 'Nisko położone kotwy. Połącz je z kratownicą jak najkrótszymi belkami.' },
+    { name: 'Dwa filary II', rev: 2, gap: 20, vehicle: 'truck', hang: [{ x: 4, w: 2, y: 16 }, { x: 14, w: 2, y: 16 }], limit: { cable: 2 },
+      hint: 'Dwie wiszące skały, ale tylko dwie liny. Resztę musi unieść kratownica.' },
+    { name: 'Nad rwącą rzeką', rev: 2, gap: 14, wallL: [5], wallR: [5], vehicle: 'truck', zones: [{ x: 1, w: 12, y: 1.2, h: 8.3, kind: 'tor' }], hang: [{ x: 1, w: 2, y: 15 }], limit: { cable: 2 },
+      hint: 'Wisząca skała jest tylko przy lewym brzegu. Prawą stronę usztywnij kratownicą.' },
     { name: 'Wysoka wieża', gap: 22, yL: 11, pillars: [{ x: 10, top: 2 }], vehicle: 'truck',
       hint: 'Wieża na filarze musi mieć przekątne na każdym piętrze.' },
-    { name: 'Kanion', gap: 24, pillars: [{ x: 6, top: 5 }, { x: 16, top: 5 }], wallL: [4], wallR: [4], vehicle: 'truck',
-      hint: 'Długie środkowe przęsło to najtrudniejsza część.' },
-    { name: 'Cysterna', gap: 18, pillars: [{ x: 8, top: 6 }], wallL: [4], wallR: [4], vehicle: 'tanker',
-      hint: 'Cysterna to najcięższy pojazd w grze.' },
-    { name: 'Wielki kanion', gap: 26, pillars: [{ x: 6, top: 5 }, { x: 16, top: 5 }], vehicle: 'tanker',
-      hint: 'Trzy przęsła, najcięższy ładunek.' },
+    { name: 'Kanion', rev: 2, gap: 24, pillars: [{ x: 4, top: 5 }], wallL: [4], wallR: [4], vehicle: 'truck', hang: [{ x: 14, w: 2, y: 17 }], limit: { cable: 2 },
+      hint: 'Jeden filar, jedna wisząca skała i najwyżej dwie liny.' },
+    { name: 'Cysterna', rev: 2, gap: 18, pillars: [{ x: 8, top: 6 }], wallL: [4], wallR: [4], vehicle: 'tanker', hang: [{ x: 13, w: 2, y: 16 }], zones: [{ x: 10, w: 8, y: 1.2, h: 8.3, kind: 'tor' }], limit: { cable: 1 },
+      hint: 'Najcięższy pojazd w grze. Jedna lina pomoże dłuższemu przęsłu nad torem wodnym.' },
+    { name: 'Wielki kanion', rev: 2, gap: 26, pillars: [{ x: 6, top: 5 }, { x: 16, top: 5 }], vehicle: 'tanker', zones: [{ x: 0, w: 7, y: 10.5, h: 4, kind: 'linia' }, { x: 18, w: 8, y: 10.5, h: 4, kind: 'linia' }, { x: 8, w: 8, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Skrajne przęsła pod przewodami, środkowe nad torem wodnym.' },
     { name: 'Most stulecia', gap: 30, yL: 12, yR: 12, pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }], wallL: [4], wallR: [4], vehicle: 'tanker',
       hint: 'Ostatnie wyzwanie rozdziału. Pokaż wszystko, czego się nauczyłeś.' },
 
     // ---------- Rozdział 4: Mistrz inżynierii ----------
     { name: 'Konwój aut', gap: 14, wallL: [3], wallR: [3], vehicles: ['car', 'car', 'car'],
       hint: 'Trzy auta jadą jedno za drugim. Most musi unieść kilka pojazdów naraz.' },
-    { name: 'Rozpadlina', gap: 16, wallL: [2, 6], wallR: [2, 6], vehicle: 'van',
-      hint: 'Po dwie kotwy na każdej ścianie – wykorzystaj obie.' },
+    { name: 'Rozpadlina', rev: 2, gap: 16, wallL: [2], vehicle: 'van', hang: [{ x: 11, w: 2, y: 16 }], limit: { cable: 2 },
+      hint: 'Kotwa pod krawędzią po lewej i wisząca skała po prawej. Masz tylko dwie liny.' },
     { name: 'Schody', gap: 14, yL: 14, yR: 9, wallL: [3], wallR: [3], pillars: [{ x: 6, top: 6 }], vehicle: 'truck',
       hint: 'Duży spadek. Ciężarówka nie może zjechać zbyt gwałtownie.' },
     { name: 'Pod prąd', gap: 16, yL: 9, yR: 13, pillars: [{ x: 8, top: 5 }], vehicle: 'van',
       hint: 'Długi podjazd z podporą w środku.' },
-    { name: 'Trzy filary', gap: 26, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }, { x: 18, top: 6 }], vehicle: 'car',
-      hint: 'Cztery krótkie przęsła zamiast jednego długiego.' },
+    { name: 'Trzy filary', rev: 2, gap: 26, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }, { x: 18, top: 6 }], vehicle: 'car', zones: [{ x: 0, w: 6, y: 10.5, h: 4, kind: 'linia' }, { x: 8, w: 4, y: 1.2, h: 8.3, kind: 'tor' }, { x: 14, w: 4, y: 10.5, h: 4, kind: 'linia' }, { x: 20, w: 6, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Cztery przęsła, na przemian pod przewodami i nad torem wodnym.' },
     { name: 'Dostawa hurtowa', gap: 18, wallL: [4], wallR: [4], vehicles: ['van', 'van'],
       hint: 'Dwa dostawczaki naraz na długim przęśle.' },
-    { name: 'Bliźniacze wieże', gap: 22, pillars: [{ x: 6, top: 2 }, { x: 14, top: 2 }], vehicle: 'truck',
-      hint: 'Dwie wysokie wieże. Każde piętro wymaga przekątnych.' },
+    { name: 'Bliźniacze wieże', rev: 2, gap: 22, pillars: [{ x: 6, top: 2 }, { x: 14, top: 2 }], vehicle: 'truck', zones: [{ x: 0, w: 6, y: 10.5, h: 4, kind: 'linia' }, { x: 16, w: 6, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Pierwsze przęsło pod przewodami, ostatnie nad torem wodnym.' },
     { name: 'Długie przęsło', gap: 18, wallL: [5], wallR: [5], vehicle: 'van',
       hint: 'Żadnego filaru. Tylko kotwy nisko na ścianach.' },
-    { name: 'Wąska półka', gap: 20, wallL: [2], wallR: [2], pillars: [{ x: 10, top: 7 }], vehicle: 'truck',
-      hint: 'Kotwy tuż pod krawędzią i niski filar.' },
-    { name: 'Dwie cysterny', gap: 16, pillars: [{ x: 8, top: 6 }], vehicles: ['tanker', 'tanker'],
-      hint: 'Dwie najcięższe maszyny w grze, jedna za drugą.' },
+    { name: 'Wąska półka', rev: 2, gap: 20, wallL: [2], wallR: [2], pillars: [{ x: 10, top: 7 }], vehicle: 'truck', zones: [{ x: 1, w: 8, y: 1.2, h: 8.3, kind: 'tor' }, { x: 12, w: 7, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Kotwy tuż pod krawędzią i łodzie pod całym mostem. Buduj w górę.' },
+    { name: 'Dwie cysterny', rev: 2, gap: 16, vehicles: ['tanker', 'tanker'], hang: [{ x: 4, w: 8, y: 16 }], wallL: [3], wallR: [3], limit: { cable: 2 },
+      hint: 'Dwie najcięższe maszyny, bez filaru. Dwie liny to za mało – pomóż im kratownicą.' },
     { name: 'Kręty kanion', gap: 24, yL: 13, yR: 10, wallL: [3], wallR: [3], pillars: [{ x: 6, top: 5 }, { x: 16, top: 4 }], vehicle: 'truck',
       hint: 'Filary na różnych wysokościach i opadająca jezdnia.' },
-    { name: 'Nad wodospadem', gap: 28, pillars: [{ x: 8, top: 3 }, { x: 18, top: 3 }], vehicle: 'van',
-      hint: 'Długie przęsła między głęboko posadowionymi filarami.' },
-    { name: 'Ciężki konwój', gap: 20, wallL: [4], wallR: [4], pillars: [{ x: 10, top: 6 }], vehicles: ['truck', 'tanker'],
-      hint: 'Ciężarówka i cysterna. Zaplanuj zapas wytrzymałości.' },
+    { name: 'Nad wodospadem', rev: 2, gap: 28, pillars: [{ x: 8, top: 3 }, { x: 18, top: 3 }], vehicle: 'van', zones: [{ x: 0, w: 8, y: 10.5, h: 4, kind: 'linia' }, { x: 10, w: 8, y: 1.2, h: 8.3, kind: 'tor' }, { x: 20, w: 8, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Długie przęsła: przewody, tor wodny i znów przewody.' },
+    { name: 'Ciężki konwój', rev: 2, gap: 20, wallL: [4], wallR: [4], pillars: [{ x: 10, top: 6 }], vehicles: ['truck', 'tanker'], zones: [{ x: 1, w: 9, y: 1.2, h: 8.3, kind: 'tor' }, { x: 11, w: 9, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Ciężarówka i cysterna. Lewe przęsło tylko nad jezdnią, prawe tylko pod nią.' },
     { name: 'Wysoki most', gap: 26, yL: 14, yR: 14, pillars: [{ x: 8, top: 3 }, { x: 16, top: 3 }], vehicle: 'tanker',
       hint: 'Jezdnia wysoko nad wodą, a wieże sięgają 11 metrów.' },
-    { name: 'Most tysiąclecia', gap: 34, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }],
-      vehicles: ['tanker', 'truck', 'tanker'],
-      hint: 'Wielki finał: 34 metry i trzy ciężkie pojazdy.' },
+    { name: 'Most tysiąclecia', rev: 2, gap: 34, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }], vehicles: ['tanker', 'truck', 'tanker'], zones: [{ x: 0, w: 6, y: 12.5, h: 4, kind: 'linia' }, { x: 8, w: 6, y: 1.2, h: 10.3, kind: 'tor' }, { x: 16, w: 6, y: 12.5, h: 4, kind: 'linia' }, { x: 24, w: 10, y: 1.2, h: 10.3, kind: 'tor' }],
+      hint: 'Wielki finał: 34 metry, trzy ciężkie pojazdy, przewody i tory wodne.' },
   ];
 
   // Numer rozdziału planszy na podstawie liczby plansz w kolejnych rozdziałach
@@ -134,6 +139,17 @@
 
   // Lekko nieregularne ściany poniżej kotew, zależnie od numeru planszy
   const jitter = (i, k) => (((i * 37 + k * 17) % 7) - 3) / 10;
+
+  // Reguły budowy wspólne dla mostów stałych i zwodzonych; x w opisie liczone od xL
+  function addRules(level, spec, xL) {
+    const rect = (z) => ({ x0: xL + z.x, x1: xL + z.x + z.w, y0: z.y, y1: z.y + z.h, kind: z.kind });
+    level.rev = spec.rev || 1;
+    if (spec.zones) level.zones = spec.zones.map(rect);
+    if (spec.noCharge) level.noCharge = spec.noCharge.map(rect);
+    if (spec.shells) level.shells = spec.shells.map(s => ({ x: xL + s.x, y: s.y, at: xL + s.at }));
+    if (spec.limit) level.limit = spec.limit;
+    if (spec.banned) level.banned = spec.banned;
+  }
 
   function build(spec, i, opts) {
     const xL = X_LEFT, xR = X_LEFT + spec.gap;
@@ -157,6 +173,12 @@
       anchors.push([px, t], [px + 2, t]);
     }
 
+    for (const r of spec.hang || []) {
+      const x0 = xL + r.x, x1 = x0 + r.w;
+      terrain.push([[x0 - 1, CEIL_TOP], [x0 - 0.5, r.y + 2], [x0, r.y], [x1, r.y], [x1 + 0.5, r.y + 2], [x1 + 1, CEIL_TOP]]);
+      anchors.push([x0, r.y], [x1, r.y]);
+    }
+
     const top = Math.max(yL, yR) + 8;
     const budgets = opts.budgets || [];
     const level = {
@@ -174,6 +196,7 @@
       vehicle: spec.vehicle || (spec.vehicles || spec.allies || ['car'])[0],
       spec,
     };
+    addRules(level, spec, xL);
     if (spec.vehicles) level.convoy = spec.vehicles.map(type => ({ type, team: 'civil' }));
     if (opts.military) {
       level.military = true;
@@ -213,95 +236,93 @@
       hint: 'Wysadzenie słupa na filarze może zawalić oba przęsła.' },
 
     // ---------- Rozdział 2 ----------
-    { name: 'Kolumna', gap: 12, wallL: [3], wallR: [3], allies: ['jeep', 'apc', 'jeep'], enemies: ['apc'], charges: 2,
-      hint: 'Trzy pojazdy. Licz, ile już przejechało.' },
+    { name: 'Kolumna', rev: 2, gap: 12, wallL: [3], wallR: [3], allies: ['jeep', 'apc', 'jeep'], enemies: ['apc'], charges: 2, noCharge: [{ x: 0, w: 7, y: 1, h: 18 }],
+      hint: 'Wróg obserwuje lewą połowę mostu. Dynamit załóż po prawej.' },
     { name: 'Uskok', gap: 10, yL: 12, yR: 9, wallL: [3], wallR: [3], allies: ['apc'], enemies: ['apc', 'apc'], charges: 1,
       hint: 'Jeden ładunek i dwa wrogie transportery.' },
-    { name: 'Wąwóz', gap: 14, wallL: [5], wallR: [5], allies: ['apc', 'apc'], enemies: ['jeep', 'apc'], charges: 2,
-      hint: 'Wróg na łaziku jest szybki – nie zwlekaj z detonacją.' },
-    { name: 'Dwa filary', gap: 18, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }], allies: ['jeep', 'apc'], enemies: ['apc'], charges: 3,
-      hint: 'Wystarczy zawalić jedno przęsło.' },
-    { name: 'Pierwszy czołg', gap: 12, wallL: [4], wallR: [4], allies: ['tank'], enemies: ['jeep'], charges: 2,
-      hint: 'Czołg jest ciężki. Most musi go unieść, a potem runąć.' },
+    { name: 'Wąwóz', rev: 2, gap: 14, wallL: [5], wallR: [5], allies: ['apc', 'apc'], enemies: ['jeep', 'apc'], charges: 2, noCharge: [{ x: 0, w: 9, y: 1, h: 18 }],
+      hint: 'Dynamit tylko przy prawym brzegu. Wybierz belkę, bez której most się złoży.' },
+    { name: 'Dwa filary', rev: 2, gap: 18, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }], allies: ['jeep', 'apc'], enemies: ['apc'], charges: 3, noCharge: [{ x: 0, w: 13, y: 1, h: 18 }],
+      hint: 'Wróg widzi dwa pierwsze przęsła. Zawal ostatnie.' },
+    { name: 'Pierwszy czołg', rev: 2, gap: 12, wallL: [4], wallR: [4], allies: ['tank'], enemies: ['jeep'], charges: 2, zones: [{ x: 0, w: 12, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Czołg jest ciężki, a nad mostem biegną przewody. Buduj pod jezdnią.' },
 
     // ---------- Rozdział 3 ----------
-    { name: 'Pancerna kolumna', gap: 14, wallL: [4], wallR: [4], allies: ['tank', 'apc'], enemies: ['apc', 'apc'], charges: 2,
-      hint: 'Ciężki czołg na przedzie kolumny.' },
+    { name: 'Pancerna kolumna', rev: 2, gap: 14, wallL: [4], wallR: [4], allies: ['tank', 'apc'], enemies: ['apc', 'apc'], charges: 2, shells: [{ x: 7, y: 13, at: 5 }],
+      hint: 'Pocisk trafi nad środkiem mostu. Zbuduj konstrukcję tam, gdzie nie dosięgnie.' },
     { name: 'Wysoka wieża', gap: 16, yL: 11, pillars: [{ x: 8, top: 3 }], allies: ['apc', 'tank'], enemies: ['tank'], charges: 2,
       hint: 'Wieża na filarze to dobre miejsce na ładunki.' },
-    { name: 'Pościg', gap: 16, pillars: [{ x: 8, top: 6 }], wallL: [3], wallR: [3], allies: ['jeep', 'jeep', 'apc'], enemies: ['jeep', 'jeep'], charges: 2,
-      hint: 'Wrogie łaziki są tuż za twoją kolumną.' },
-    { name: 'Kanion', gap: 20, pillars: [{ x: 6, top: 5 }, { x: 12, top: 5 }], allies: ['tank', 'tank'], enemies: ['tank'], charges: 3,
-      hint: 'Dwa czołgi muszą przejechać, wrogi czołg – nie.' },
-    { name: 'Ostatni most', gap: 24, pillars: [{ x: 6, top: 5 }, { x: 16, top: 5 }], wallL: [4], wallR: [4], allies: ['apc', 'tank', 'apc'], enemies: ['tank', 'apc'], charges: 3,
-      hint: 'Ostatnia misja rozdziału. Zbuduj, przeprowadź, wysadź.' },
+    { name: 'Pościg', rev: 2, gap: 16, pillars: [{ x: 8, top: 6 }], wallL: [3], wallR: [3], allies: ['jeep', 'jeep', 'apc'], enemies: ['jeep', 'jeep'], charges: 2, zones: [{ x: 0, w: 8, y: 10.5, h: 4, kind: 'linia' }, { x: 10, w: 6, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Lewe przęsło pod przewodami, prawe nad torem wodnym.' },
+    { name: 'Kanion', rev: 2, gap: 20, pillars: [{ x: 6, top: 5 }, { x: 12, top: 5 }], allies: ['tank', 'tank'], enemies: ['tank'], charges: 3, noCharge: [{ x: 0, w: 13, y: 1, h: 18 }], shells: [{ x: 3, y: 10, at: 3 }],
+      hint: 'Ostrzał na początku mostu, a dynamit wolno założyć tylko na końcu.' },
+    { name: 'Ostatni most', rev: 2, gap: 24, pillars: [{ x: 6, top: 5 }, { x: 16, top: 5 }], wallL: [4], wallR: [4], allies: ['apc', 'tank', 'apc'], enemies: ['tank', 'apc'], charges: 3, zones: [{ x: 0, w: 6, y: 10.5, h: 4, kind: 'linia' }, { x: 8, w: 8, y: 1.2, h: 8.3, kind: 'tor' }, { x: 18, w: 6, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Ostatnia misja rozdziału: trzy przęsła, każde z innym zakazem.' },
 
     // ---------- Rozdział 4: Kampania górska ----------
-    { name: 'Zwiad', gap: 10, wallL: [3], wallR: [3], allies: ['jeep'], enemies: ['jeep', 'jeep', 'jeep'], charges: 1,
-      hint: 'Trzy wrogie łaziki. Jeden ładunek musi zatrzymać wszystkie.' },
-    { name: 'Konwój zaopatrzenia', gap: 12, wallL: [4], wallR: [4], allies: ['apc', 'apc', 'apc'], enemies: ['jeep'], charges: 2,
-      hint: 'Trzy transportery z zaopatrzeniem – wszystkie muszą przejechać.' },
-    { name: 'Rozpadlina', gap: 14, wallL: [2, 6], wallR: [2, 6], allies: ['jeep', 'apc'], enemies: ['apc'], charges: 1,
-      hint: 'Dwie kotwy na każdej ścianie dają wiele możliwości.' },
+    { name: 'Zwiad', rev: 2, gap: 10, wallL: [3], wallR: [3], allies: ['jeep'], enemies: ['jeep', 'jeep', 'jeep'], charges: 1, shells: [{ x: 2, y: 8.5, at: 1 }],
+      hint: 'Pocisk uderzy pod lewym brzegiem. Nie opieraj mostu na belce, którą zniszczy.' },
+    { name: 'Konwój zaopatrzenia', rev: 2, gap: 12, allies: ['apc', 'apc', 'apc'], enemies: ['jeep'], charges: 2, hang: [{ x: 5, w: 2, y: 16 }],
+      hint: 'Most wiszący dla trzech transporterów. Liny też można wysadzić.' },
+    { name: 'Rozpadlina', rev: 2, gap: 14, wallR: [2, 6], allies: ['jeep', 'apc'], enemies: ['apc'], charges: 1, hang: [{ x: 1, w: 2, y: 15 }], limit: { cable: 2 },
+      hint: 'Wisząca skała przy lewym brzegu, dwie kotwy na prawej ścianie i tylko dwie liny.' },
     { name: 'Uskok II', gap: 12, yL: 13, yR: 10, wallL: [3], wallR: [3], allies: ['apc', 'jeep'], enemies: ['jeep', 'jeep'], charges: 2,
       hint: 'Kolumna zjeżdża w dół. Wróg jest szybki.' },
     { name: 'Pod górę', gap: 12, yL: 9, yR: 12, wallL: [3], wallR: [4], allies: ['apc'], enemies: ['apc'], charges: 1,
       hint: 'Podjazd pod górę i tylko jeden ładunek.' },
-    { name: 'Filar strażniczy', gap: 16, pillars: [{ x: 8, top: 6 }], allies: ['jeep', 'jeep', 'apc'], enemies: ['apc', 'jeep'], charges: 2,
-      hint: 'Filar pośrodku. Zawalenie jednego przęsła wystarczy.' },
+    { name: 'Filar strażniczy', rev: 2, gap: 16, pillars: [{ x: 8, top: 6 }], allies: ['jeep', 'jeep', 'apc'], enemies: ['apc', 'jeep'], charges: 2, zones: [{ x: 1, w: 7, y: 1.2, h: 8.3, kind: 'tor' }, { x: 10, w: 6, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Łodzie po lewej, przewody po prawej. Zawalenie jednego przęsła wystarczy.' },
     { name: 'Głęboki filar', gap: 16, yL: 11, pillars: [{ x: 6, top: 3 }], allies: ['apc', 'apc'], enemies: ['tank'], charges: 2,
       hint: 'Wrogi czołg. Wieża na filarze to dobry cel.' },
-    { name: 'Ciężka przeprawa', gap: 12, wallL: [4], wallR: [4], allies: ['tank', 'tank'], enemies: ['apc'], charges: 2,
-      hint: 'Dwa czołgi jeden po drugim.' },
-    { name: 'Dwa przęsła', gap: 18, wallL: [3], wallR: [3], pillars: [{ x: 8, top: 6 }], allies: ['tank', 'apc'], enemies: ['tank'], charges: 2,
-      hint: 'Czołg na czele kolumny i czołg w pościgu.' },
-    { name: 'Pościg II', gap: 14, wallL: [4], wallR: [4], allies: ['jeep', 'jeep', 'jeep'], enemies: ['jeep', 'jeep', 'jeep'], charges: 1,
-      hint: 'Sześć łazików i jeden ładunek. Licz do trzech.' },
+    { name: 'Ciężka przeprawa', rev: 2, gap: 12, wallL: [4], wallR: [4], allies: ['tank', 'tank'], enemies: ['apc'], charges: 1, zones: [{ x: 1, w: 10, y: 1.2, h: 8.3, kind: 'tor' }], noCharge: [{ x: 0, w: 6, y: 1, h: 18 }],
+      hint: 'Dwa czołgi, tor wodny i jeden ładunek, który można założyć tylko po prawej.' },
+    { name: 'Dwa przęsła', rev: 2, gap: 18, wallL: [3], wallR: [3], pillars: [{ x: 8, top: 6 }], allies: ['tank', 'apc'], enemies: ['tank'], charges: 2, shells: [{ x: 4, y: 9, at: 4 }], noCharge: [{ x: 0, w: 9, y: 1, h: 18 }],
+      hint: 'Ostrzał pod lewym przęsłem, dynamit tylko na prawym.' },
+    { name: 'Pościg II', rev: 2, gap: 14, wallL: [4], wallR: [4], allies: ['jeep', 'jeep', 'jeep'], enemies: ['jeep', 'jeep', 'jeep'], charges: 1, noCharge: [{ x: 0, w: 14, y: 1, h: 8.8 }],
+      hint: 'Pod jezdnią nie założysz dynamitu. Jeden ładunek musi trafić w górną część mostu.' },
     { name: 'Przełęcz', gap: 20, yL: 12, yR: 10, wallL: [3], wallR: [3], pillars: [{ x: 10, top: 5 }], allies: ['apc', 'tank'], enemies: ['apc', 'apc'], charges: 2,
       hint: 'Opadająca przełęcz z filarem pośrodku.' },
-    { name: 'Wąwóz czołgów', gap: 14, wallL: [5], wallR: [5], allies: ['tank'], enemies: ['tank', 'tank'], charges: 1,
-      hint: 'Dwa wrogie czołgi, jeden ładunek.' },
-    { name: 'Trzy filary', gap: 24, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }, { x: 18, top: 6 }], allies: ['jeep', 'apc', 'apc'], enemies: ['apc'], charges: 3,
-      hint: 'Długi most na trzech filarach.' },
+    { name: 'Wąwóz czołgów', rev: 2, gap: 14, wallL: [5], wallR: [5], allies: ['tank'], enemies: ['tank', 'tank'], charges: 1, shells: [{ x: 7, y: 7.5, at: 5 }],
+      hint: 'Dwa wrogie czołgi, jeden ładunek i ostrzał pod środkiem mostu.' },
+    { name: 'Trzy filary', rev: 2, gap: 24, pillars: [{ x: 6, top: 6 }, { x: 12, top: 6 }, { x: 18, top: 6 }], allies: ['jeep', 'apc', 'apc'], enemies: ['apc'], charges: 3, zones: [{ x: 1, w: 5, y: 1.2, h: 8.3, kind: 'tor' }, { x: 8, w: 4, y: 10.5, h: 4, kind: 'linia' }, { x: 14, w: 4, y: 1.2, h: 8.3, kind: 'tor' }, { x: 20, w: 4, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Trzy filary i cztery przęsła, każde z innym zakazem niż sąsiednie.' },
     { name: 'Wysoka wieża II', gap: 18, yL: 12, wallL: [4], wallR: [4], pillars: [{ x: 8, top: 3 }], allies: ['apc', 'tank'], enemies: ['tank'], charges: 2,
       hint: 'Dziewięciometrowa wieża. Wysadź jej podstawę.' },
-    { name: 'Przeprawa górska', gap: 22, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 5 }, { x: 14, top: 5 }],
-      allies: ['tank', 'apc', 'tank'], enemies: ['tank', 'apc'], charges: 2,
-      hint: 'Finał kampanii górskiej. Ciężka kolumna i ciężki pościg.' },
+    { name: 'Przeprawa górska', rev: 2, gap: 22, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 5 }, { x: 14, top: 5 }], allies: ['tank', 'apc', 'tank'], enemies: ['tank', 'apc'], charges: 2, noCharge: [{ x: 0, w: 15, y: 1, h: 18 }], zones: [{ x: 16, w: 6, y: 12.5, h: 4, kind: 'linia' }],
+      hint: 'Finał kampanii górskiej: wróg obserwuje początek mostu, a koniec leży pod przewodami.' },
 
     // ---------- Rozdział 5: Ostatnia ofensywa ----------
-    { name: 'Długa kolumna', gap: 16, wallL: [3], wallR: [3], allies: ['jeep', 'apc', 'jeep', 'apc'], enemies: ['apc'], charges: 2,
-      hint: 'Cztery pojazdy. Detonuj dopiero po ostatnim.' },
-    { name: 'Jeden strzał', gap: 18, pillars: [{ x: 8, top: 6 }], allies: ['tank', 'tank'], enemies: ['tank'], charges: 1,
-      hint: 'Jeden ładunek na moście dla czołgów.' },
+    { name: 'Długa kolumna', rev: 2, gap: 16, wallL: [3], wallR: [3], allies: ['jeep', 'apc', 'jeep', 'apc'], enemies: ['apc'], charges: 2, hang: [{ x: 3, w: 2, y: 16 }, { x: 11, w: 2, y: 16 }], limit: { cable: 4 },
+      hint: 'Cztery pojazdy na czterech linach. Detonuj dopiero po ostatnim.' },
+    { name: 'Jeden strzał', rev: 2, gap: 18, pillars: [{ x: 8, top: 6 }], allies: ['tank', 'tank'], enemies: ['tank'], charges: 1, shells: [{ x: 4, y: 9, at: 3 }],
+      hint: 'Jeden ładunek, dwa czołgi i ostrzał pod lewym przęsłem.' },
     { name: 'Stromy zjazd', gap: 16, yL: 14, yR: 10, wallL: [4], wallR: [3], pillars: [{ x: 8, top: 5 }], allies: ['apc', 'tank'], enemies: ['apc', 'apc'], charges: 2,
       hint: 'Czterometrowy spadek i ciężki czołg.' },
-    { name: 'Nad rzeką', gap: 20, wallL: [5], wallR: [5], pillars: [{ x: 10, top: 4 }], allies: ['tank', 'apc'], enemies: ['tank'], charges: 2,
-      hint: 'Niskie kotwy i filar w nurcie rzeki.' },
+    { name: 'Nad rzeką', rev: 2, gap: 20, wallL: [5], wallR: [5], pillars: [{ x: 10, top: 4 }], allies: ['tank', 'apc'], enemies: ['tank'], charges: 2, zones: [{ x: 1, w: 9, y: 1.2, h: 8.3, kind: 'tor' }, { x: 12, w: 8, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Pod mostem pływają łodzie, więc niskie kotwy na nic się nie zdadzą. Buduj w górę.' },
     { name: 'Most na filarach', gap: 26, pillars: [{ x: 6, top: 5 }, { x: 12, top: 5 }, { x: 18, top: 5 }], allies: ['apc', 'apc', 'tank'], enemies: ['tank', 'tank'], charges: 3,
       hint: 'Trzy filary i dwa wrogie czołgi.' },
-    { name: 'Kanion II', gap: 22, wallL: [2, 6], wallR: [2, 6], pillars: [{ x: 10, top: 6 }], allies: ['tank', 'tank'], enemies: ['apc', 'apc', 'apc'], charges: 2,
-      hint: 'Trzy wrogie transportery tuż za twoimi czołgami.' },
+    { name: 'Kanion II', rev: 2, gap: 22, wallL: [2, 6], wallR: [2, 6], allies: ['tank', 'tank'], enemies: ['apc', 'apc', 'apc'], charges: 2, hang: [{ x: 8, w: 6, y: 17 }], limit: { cable: 4 },
+      hint: 'Trzy wrogie transportery za twoimi czołgami. Zamiast filaru masz wiszącą skałę i cztery liny.' },
     { name: 'Odwrót', gap: 18, yL: 10, yR: 12, wallL: [3], wallR: [4], pillars: [{ x: 8, top: 6 }], allies: ['jeep', 'apc', 'tank'], enemies: ['jeep', 'jeep'], charges: 2,
       hint: 'Kolumna wycofuje się pod górę.' },
     { name: 'Wysokie wieże', gap: 24, yL: 12, yR: 12, pillars: [{ x: 6, top: 2 }, { x: 16, top: 2 }], allies: ['apc', 'tank'], enemies: ['tank'], charges: 2,
       hint: 'Dwie wysokie wieże. Wystarczy obalić jedną.' },
-    { name: 'Ciężki pościg', gap: 20, wallL: [4], wallR: [4], pillars: [{ x: 8, top: 6 }], allies: ['tank', 'tank', 'tank'], enemies: ['tank', 'tank'], charges: 2,
-      hint: 'Trzy czołgi przejeżdżają, dwa nie mogą.' },
-    { name: 'Przełom', gap: 28, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 5 }, { x: 14, top: 5 }, { x: 20, top: 5 }], allies: ['apc', 'tank', 'apc'], enemies: ['tank', 'apc'], charges: 3,
-      hint: 'Długi most i trzy ładunki.' },
-    { name: 'Ostatnia kotwa', gap: 12, allies: ['tank'], enemies: ['tank', 'tank', 'tank'], charges: 1,
-      hint: 'Tylko kotwy na krawędziach i jeden ładunek na trzy czołgi.' },
-    { name: 'Wielka przeprawa', gap: 30, pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }], allies: ['apc', 'tank', 'apc', 'tank'], enemies: ['tank'], charges: 3,
-      hint: 'Cztery pojazdy na trzydziestometrowym moście.' },
+    { name: 'Ciężki pościg', rev: 2, gap: 20, wallL: [4], wallR: [4], pillars: [{ x: 8, top: 6 }], allies: ['tank', 'tank', 'tank'], enemies: ['tank', 'tank'], charges: 2, zones: [{ x: 0, w: 8, y: 10.5, h: 4, kind: 'linia' }, { x: 10, w: 10, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Trzy czołgi przejeżdżają, dwa nie mogą. Lewe przęsło pod przewodami, prawe nad łodziami.' },
+    { name: 'Przełom', rev: 2, gap: 28, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 5 }, { x: 14, top: 5 }, { x: 20, top: 5 }], allies: ['apc', 'tank', 'apc'], enemies: ['tank', 'apc'], charges: 3, shells: [{ x: 4, y: 9, at: 3 }, { x: 17, y: 9, at: 14 }],
+      hint: 'Długi most ostrzeliwany w dwóch miejscach.' },
+    { name: 'Ostatnia kotwa', rev: 2, gap: 12, allies: ['tank'], enemies: ['tank', 'tank', 'tank'], charges: 1, zones: [{ x: 0, w: 12, y: 10.5, h: 4, kind: 'linia' }],
+      hint: 'Tylko kotwy na krawędziach, przewody nad mostem i jeden ładunek na trzy czołgi.' },
+    { name: 'Wielka przeprawa', rev: 2, gap: 30, pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }], allies: ['apc', 'tank', 'apc', 'tank'], enemies: ['tank'], charges: 3, zones: [{ x: 0, w: 6, y: 10.5, h: 4, kind: 'linia' }, { x: 8, w: 6, y: 1.2, h: 8.3, kind: 'tor' }, { x: 16, w: 6, y: 10.5, h: 4, kind: 'linia' }, { x: 24, w: 6, y: 1.2, h: 8.3, kind: 'tor' }],
+      hint: 'Cztery pojazdy i cztery przęsła, na przemian pod przewodami i nad łodziami.' },
     { name: 'Zjazd do doliny', gap: 24, yL: 14, yR: 10, wallL: [4], wallR: [3], pillars: [{ x: 8, top: 4 }, { x: 16, top: 4 }], allies: ['tank', 'apc'], enemies: ['tank', 'apc'], charges: 2,
       hint: 'Długi zjazd przez dwa filary.' },
     { name: 'Twierdza', gap: 32, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 3 }, { x: 14, top: 3 }, { x: 22, top: 3 }],
       allies: ['tank', 'tank', 'apc', 'apc'], enemies: ['tank', 'tank'], charges: 3,
       hint: 'Ciężka kolumna i ciężki pościg nad szeroką doliną.' },
-    { name: 'Most zwycięstwa', gap: 34, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }, { x: 28, top: 4 }],
-      allies: ['jeep', 'apc', 'tank', 'apc', 'tank'], enemies: ['tank', 'tank', 'apc'], charges: 3,
-      hint: 'Ostatnia misja. Pięć pojazdów musi przejść – trzy nie mogą.' },
+    { name: 'Most zwycięstwa', rev: 2, gap: 34, yL: 12, yR: 12, wallL: [4], wallR: [4], pillars: [{ x: 6, top: 4 }, { x: 14, top: 4 }, { x: 22, top: 4 }, { x: 28, top: 4 }], allies: ['jeep', 'apc', 'tank', 'apc', 'tank'], enemies: ['tank', 'tank', 'apc'], charges: 3, zones: [{ x: 0, w: 6, y: 12.5, h: 4, kind: 'linia' }], noCharge: [{ x: 0, w: 20, y: 1, h: 18 }], shells: [{ x: 26, y: 11, at: 20 }],
+      hint: 'Ostatnia misja: przewody, ostrzał i dynamit tylko na końcu mostu. Pięć pojazdów musi przejść – trzy nie mogą.' },
   ];
 
   // ---------- Wersja z mostami zwodzonymi ----------
@@ -331,8 +352,8 @@
       hint: 'Dwa skrzydła, każde na własnym zawiasie. Nie łącz ich ze sobą.' },
     { name: 'Barka węglowa', sides: 2, gap: 11, ship: 'barka', before: ['van'], after: ['van'],
       hint: 'Dostawczak jest cięższy – skrzydła potrzebują głębszej kratownicy.' },
-    { name: 'Tam i z powrotem', sides: 1, gap: 7, ship: 'jacht', before: ['car'], after: ['car'],
-      hint: 'Po statku jedzie drugie auto – z lewej albo z prawej. Pamiętaj, by opuścić most.' },
+    { name: 'Tam i z powrotem', rev: 2, sides: 1, gap: 8, ship: 'jacht', before: ['car'], after: ['car'], yR: 7,
+      hint: 'Drugi brzeg jest wyżej, a po statku nadjedzie auto z lewej albo z prawej. Pamiętaj, by opuścić most.' },
 
     // ---------- Rozdział 2: Przeciwwagi ----------
     { name: 'Pierwsza przeciwwaga', sides: 1, gap: 6, ship: 'jacht', torque: 30, pit: { w: 3, d: 4 }, before: ['car'], after: ['car'],
@@ -363,18 +384,18 @@
       hint: 'Zawias stoi na filarze. Od brzegu do filaru zbuduj zwykły, nieruchomy most.' },
     { name: 'Dwa filary', sides: 2, approach: 6, gap: 11, ship: 'barka', before: ['van'], after: ['car'],
       hint: 'Dwa mosty dojazdowe i dwa skrzydła.' },
-    { name: 'Różne brzegi', sides: 2, gap: 13, yL: 6, yR: 8, ship: 'statek', before: ['car', 'van'], after: ['car'],
-      hint: 'Brzegi mają różną wysokość – skrzydła muszą spotkać się pośrodku, więc będą pochylone.' },
+    { name: 'Różne brzegi', rev: 2, sides: 2, gap: 13, yL: 6, yR: 8, ship: 'statek', before: ['car', 'van'], after: ['car'], zones: [{ x: 1, w: 11, y: 1.2, h: 4.3, kind: 'tor' }],
+      hint: 'Brzegi mają różną wysokość, a pod mostem pływają łodzie. Kratownicę zbuduj nad jezdnią.' },
     { name: 'Most na filarze', sides: 1, approach: 8, gap: 9, ship: 'holownik', before: ['truck'], after: ['car'],
       hint: 'Długi most dojazdowy dla ciężarówki i skrzydło na filarze.' },
-    { name: 'Pod górę', sides: 1, gap: 9, yL: 6, yR: 8, ship: 'jacht', before: ['van'], after: ['van'],
-      hint: 'Skrzydło musi wznosić się do wyższego brzegu.' },
+    { name: 'Pod górę', rev: 2, sides: 1, gap: 9, yL: 6, yR: 8, ship: 'jacht', before: ['van'], after: ['van'], zones: [{ x: 1, w: 7, y: 1.2, h: 4.3, kind: 'tor' }],
+      hint: 'Skrzydło wznosi się do wyższego brzegu. Pod nim pływają łodzie, więc buduj w górę.' },
     { name: 'Długi dojazd', sides: 2, approach: 10, gap: 11, ship: 'prom', before: ['car'], after: ['van'],
       hint: 'Dziesięciometrowe mosty dojazdowe potrzebują solidnych kratownic.' },
-    { name: 'Schodki', sides: 2, gap: 13, yL: 7, yR: 5, ship: 'barka', before: ['van'], after: ['van'],
-      hint: 'Prawy brzeg niżej. Skrzydła spotkają się na wysokości 6 m.' },
-    { name: 'Ciężarówki na filarach', sides: 2, approach: 6, gap: 11, ship: 'jacht', before: ['truck', 'truck'], after: ['truck'],
-      hint: 'Trzy ciężarówki na mostach dojazdowych i skrzydłach.' },
+    { name: 'Schodki', rev: 2, sides: 2, gap: 11, yL: 7, yR: 5, ship: 'barka', before: ['van'], after: ['van'], torque: 45, pit: { w: 3, d: 4 },
+      hint: 'Prawy brzeg niżej i słaby napęd. Oba skrzydła potrzebują przeciwwag.' },
+    { name: 'Ciężarówki na filarach', rev: 2, sides: 2, approach: 6, gap: 11, ship: 'jacht', before: ['truck', 'truck'], after: ['truck'], zones: [{ x: 1, w: 9, y: 6.5, h: 3, kind: 'suwnica' }],
+      hint: 'Trzy ciężarówki. Podczas budowy nad skrzydłami stoi suwnica, więc schowaj kratownicę pod jezdnią.' },
     { name: 'Wanty na skarpie', sides: 1, gap: 10, yL: 6, yR: 7, ship: 'zaglowiec', pylon: { dx: 2, h: 6 }, before: ['van'], after: ['van'],
       hint: 'Wznoszące się skrzydło podwieszone do pylonu.' },
     { name: 'Przeciwwaga pod górę', sides: 1, gap: 7, yL: 6, yR: 7, ship: 'jacht', torque: 35, pit: { w: 3, d: 4 }, before: ['car'], after: ['car'],
@@ -385,18 +406,18 @@
       hint: 'Trzy pojazdy na skrzydłach podwieszonych do pylonów.' },
     { name: 'Most nad zatoką', sides: 2, approach: 8, gap: 13, yB: 8, ship: 'zaglowiec', before: ['van'], after: ['car'],
       hint: 'Wysokie filary i długie mosty dojazdowe.' },
-    { name: 'Ciężki most', sides: 2, gap: 13, ship: 'statek', torque: 70, pit: { w: 4, d: 5 }, before: ['van'], after: ['van'],
-      hint: 'Dostawczaki i słaby napęd – przeciwwaga musi być ciężka.' },
+    { name: 'Ciężki most', rev: 2, sides: 2, gap: 11, ship: 'statek', torque: 60, pit: { w: 3, d: 4 }, before: ['van'], after: ['van'], yL: 7, yR: 6,
+      hint: 'Różne brzegi i słaby napęd – przeciwwagi po obu stronach dobierz osobno.' },
     { name: 'Festiwal', sides: 2, approach: 6, gap: 15, yL: 6, yR: 7, ship: 'zaglowiec', before: ['car', 'van'], after: ['car'],
       hint: 'Finał rozdziału: filary, różne brzegi i wysoki maszt.' },
 
     // ---------- Rozdział 5: Wielki port ----------
-    { name: 'Port przeładunkowy', sides: 2, gap: 17, ship: 'kontenerowiec', pylon: { dx: 2, h: 8 }, before: ['truck'], after: ['truck'],
-      hint: 'Ciężarówki na ośmiometrowych skrzydłach.' },
+    { name: 'Port przeładunkowy', rev: 2, sides: 2, gap: 17, ship: 'kontenerowiec', pylon: { dx: 2, h: 8 }, before: ['truck'], after: ['truck'], yL: 7, yR: 5,
+      hint: 'Ciężarówki na ośmiometrowych skrzydłach, które opadają ku niższemu brzegowi.' },
     { name: 'Jedno długie skrzydło', sides: 1, gap: 10, ship: 'statek', pylon: { dx: 2, h: 9 }, before: ['van'], after: ['van'],
       hint: 'Dziewięciometrowe skrzydło – liny są niezbędne.' },
-    { name: 'Godzina zero', sides: 2, approach: 6, gap: 15, ship: 'prom', before: ['car', 'van', 'truck'], after: ['car'],
-      hint: 'Trzy różne pojazdy na filarach i skrzydłach.' },
+    { name: 'Godzina zero', rev: 2, sides: 2, approach: 6, gap: 15, ship: 'prom', before: ['car', 'van', 'truck'], after: ['car'], zones: [{ x: 1, w: 13, y: 1.2, h: 4.3, kind: 'tor' }],
+      hint: 'Trzy różne pojazdy na filarach. Pod skrzydłami pływają łodzie.' },
     { name: 'Nocny transport', sides: 2, gap: 19, ship: 'statek', pylon: { dx: 2, h: 9 }, before: ['truck'], after: ['van'],
       hint: 'Dziewięciometrowe skrzydła podwieszone do pylonów.' },
     { name: 'Cysterna', sides: 2, gap: 11, ship: 'barka', torque: 80, pit: { w: 4, d: 5 }, before: ['tanker'], after: ['car'],
@@ -413,8 +434,8 @@
       hint: 'Długi most dojazdowy i siedmiometrowe skrzydło na filarze.' },
     { name: 'Regaty', sides: 2, gap: 19, yB: 8, ship: 'zaglowiec', pylon: { dx: 3, h: 9 }, before: ['van', 'car', 'van'], after: ['car'],
       hint: 'Długie skrzydła, wysokie pylony i wysoki maszt.' },
-    { name: 'Paliwo', sides: 2, gap: 15, ship: 'barka', pylon: { dx: 2, h: 7 }, before: ['tanker'], after: ['tanker'],
-      hint: 'Dwie cysterny: przed barką i po niej.' },
+    { name: 'Paliwo', rev: 2, sides: 2, gap: 15, ship: 'barka', pylon: { dx: 2, h: 7 }, before: ['tanker'], after: ['tanker'], zones: [{ x: 1, w: 13, y: 1.2, h: 4.3, kind: 'tor' }],
+      hint: 'Dwie cysterny: przed barką i po niej. Pod skrzydłami jest tor wodny dla łodzi.' },
     { name: 'Wielki prom', sides: 2, approach: 8, gap: 17, ship: 'prom', before: ['van', 'van'], after: ['truck'],
       hint: 'Najszerszy kanał z filarami.' },
     { name: 'Nabrzeże portowe', sides: 2, gap: 17, ship: 'kontenerowiec', torque: 130, pit: { w: 3, d: 4 }, pylon: { dx: 4, h: 9 }, before: ['truck', 'van'], after: ['truck'],
@@ -490,7 +511,7 @@
     const top = Math.ceil(Math.max(yMax + 8, water + shipTop + 2, yMax + leafLen + 2, spec.pylon ? yMax + spec.pylon.h + 2 : 0));
     const leftEnd = X_LEFT, rightEnd = bankR + (two && pit ? pit.w : 0);
     const budgets = opts.budgets || [];
-    return {
+    const level = {
       name: spec.name,
       hint: spec.hint,
       chapter: chapterOf(i, opts.chapters),
@@ -520,6 +541,8 @@
       drawbridge: true,
       spec,
     };
+    addRules(level, spec, hL);
+    return level;
   }
 
   // ---------- Wersja ze skocznią ----------
