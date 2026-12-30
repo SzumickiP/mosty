@@ -42,8 +42,17 @@
   let currentUser = null;
   let progressByVariant = {};
   const userPrefix = (uid) => `mosty2.u.${uid}.`;
-  const readProgress = (uid, variant) =>
-    Object.assign({ unlocked: 1, best: {} }, store.get(userPrefix(uid) + VARIANTS[variant].prefix + 'progress', {}));
+  const readProgress = (uid, variant) => {
+    const p = Object.assign({ unlocked: 1, best: {} }, store.get(userPrefix(uid) + VARIANTS[variant].prefix + 'progress', {}));
+    // wyniki z plansz, które od tamtej pory przebudowano (inny numer rev), odkładamy na bok
+    for (const i of Object.keys(p.best)) {
+      const lv = VARIANTS[variant].levels[i];
+      if (!lv || (p.best[i].rev || 1) === (lv.rev || 1)) continue;
+      p.old = Object.assign({}, p.old, { [i]: p.best[i] });
+      delete p.best[i];
+    }
+    return p;
+  };
 
   function setUser(uid) {
     currentUser = users.find(u => u.id === uid) || null;
@@ -237,7 +246,11 @@
     if (id !== 'drawbridge' && S.tool === 'counter') S.tool = 'road';
   }
 
-  const designKey = (i) => ukey((S.testMode ? 'test.design.' : 'design.') + i);
+  // Przebudowana plansza (rev > 1) ma osobny klucz – stara konstrukcja do niej nie pasuje
+  const designKey = (i) => {
+    const rev = LV()[i].rev || 1;
+    return ukey((S.testMode ? 'test.design.' : 'design.') + i + (rev > 1 ? '.r' + rev : ''));
+  };
 
   function loadLevel(i) {
     S.li = i;
@@ -268,8 +281,10 @@
     const lv = S.level;
     if (S.mode === 'build') {
       if (lv.jump) {
+        const n = lv.islands.length;
         $('hint').innerHTML =
-          `<b>Cel:</b> zbuduj rampę, z której motocyklista (${Math.round(lv.motoSpeed * 3.6)} km/h) przeskoczy przepaść. ${lv.hint}<br>` +
+          `<b>Cel:</b> zbuduj ${n ? 'rampy, z których' : 'rampę, z której'} ${VEHICLES[lv.vehicle].who} (${Math.round(lv.motoSpeed * 3.6)} km/h) ` +
+          `${n ? `doskoczy przez ${n > 1 ? 'wyspy' : 'wyspę'} na drugi brzeg` : 'przeskoczy przepaść'}. ${lv.hint}<br>` +
           `★ za przeskok · ★ za lądowanie bez wywrotki · ★ za koszt do 75% budżetu. Rampę opieraj na <b>kotwach w podłożu</b>.`;
       } else if (lv.drawbridge) {
         const after = lv.spec.after || [];
@@ -346,8 +361,10 @@
     const speed = Math.hypot(v.w1.vx, v.w1.vy) * 3.6;
     const jump = v.airborne ? Math.min(v.w1.x, v.w2.x) - v.takeoffX : v.jump;
     const landing = v.crashed ? '<span class="warn">wywrotka!</span>'
-      : v.jump > 0 ? 'czyste' : v.airborne ? 'w locie…' : '—';
-    const html = `<b>Prędkość:</b> ${Math.round(speed)} km/h · <b>Skok:</b> ${Math.max(0, jump).toFixed(1)} m · <b>Lądowanie:</b> ${landing}`;
+      : v.jump > 1 ? 'czyste' : v.airborne ? 'w locie…' : '—';
+    const rings = S.level.rings.length;
+    const html = `<b>Prędkość:</b> ${Math.round(speed)} km/h · <b>Skok:</b> ${Math.max(0, jump).toFixed(1)} m · <b>Lądowanie:</b> ${landing}` +
+      (rings ? ` · <b>Obręcze:</b> ${v.ringMissed ? '<span class="warn">chybiona!</span>' : `${v.rings} / ${rings}`}` : '');
     if (force || html !== lastStatus) { $('hint').innerHTML = html; lastStatus = html; }
   }
 
@@ -417,7 +434,7 @@
         const p = progress();
         const best = p.best[S.li];
         const better = !best || st > best.stars || (st === best.stars && cost < best.cost);
-        if (better) p.best[S.li] = { cost, stars: st, date: Date.now() };
+        if (better) p.best[S.li] = Object.assign({ cost, stars: st, date: Date.now() }, S.level.rev > 1 ? { rev: S.level.rev } : {});
         p.unlocked = Math.max(p.unlocked, Math.min(levels.length, S.li + 2));
         saveProgress();
       }
@@ -429,7 +446,7 @@
         ? `<h2>${r.clean ? 'Skok udany!' : 'Przeskoczył – ale z wywrotką'}</h2>
            <div class="big-stars">${starsHtml(st)}</div>
            <ul class="star-list">
-             ${check(true, `Przeskok: <b>${r.jump.toFixed(1)} m</b>`)}
+             ${check(true, `${r.jumps > 1 ? 'Najdłuższy skok' : 'Przeskok'}: <b>${r.jump.toFixed(1)} m</b>`)}
              ${check(r.clean, r.clean ? 'Lądowanie bez wywrotki' : r.cause === 'rider' ? 'Wywrotka – kierowca uderzył o ziemię' : 'Wywrotka – za twarde lądowanie')}
              ${check(cost <= S.level.budget * 0.75, `Koszt ${cost.toLocaleString('pl-PL')} zł (★ do ${Math.floor(S.level.budget * 0.75).toLocaleString('pl-PL')} zł)`)}
            </ul>`
@@ -455,8 +472,10 @@
     } else {
       let tip = 'Spójrz, które elementy świecą na czerwono – to one były najbardziej przeciążone. Pamiętaj: trójkąty są sztywne, prostokąty się składają.';
       if (S.level.jump) {
-        tip = r.reason === 'short'
-          ? 'Motocyklista nie doleciał. Zbuduj wyższą lub bardziej stromą rampę – albo rampę lądowania po drugiej stronie.'
+        tip = r.reason === 'ring'
+          ? 'Obejrzyj tor lotu: za nisko – zbuduj wyższą lub bardziej stromą rampę, za wysoko – łagodniejszą.'
+          : r.reason === 'short'
+          ? 'Zabrakło odległości. Zbuduj wyższą lub bardziej stromą rampę – albo rampę lądowania po drugiej stronie.'
           : 'Spróbuj zmienić kąt wybicia. Zbyt stroma rampa daje wysoki, ale krótki skok; zbyt płaska – niski i krótki.';
       }
       if (S.level.drawbridge) {
@@ -527,7 +546,7 @@
         ${card('civil', '🌉', 'Buduj mosty nad przepaściami dla aut, ciężarówek i cystern. Zmieść się w budżecie i przeprowadź pojazd na drugą stronę.')}
         ${card('military', '🧨', 'Zbuduj przeprawę dla kolumny wojska. Gdy sojusznicy przejadą, wysadź most dynamitem, zanim przejedzie wróg.')}
         ${card('drawbridge', '⚓', 'Buduj mosty zwodzone z napędem z jednej lub obu stron. Przepuść pojazdy, podnieś most i zmieść statek pod spodem.')}
-        ${card('jump', '🏍️', 'Zbuduj rampę dla rozpędzonego motocyklisty. Przeskocz przepaść i wyląduj bez wywrotki – czasem z pomocą drugiej rampy.')}
+        ${card('jump', '🏍️', 'Zbuduj rampy dla rozpędzonego motocykla, quada albo auta kaskaderskiego. Skacz po wyspach, przez ogień i pod wiatr – i wyląduj bez wywrotki.')}
       </div>`, true);
   }
 
@@ -668,7 +687,8 @@
         : best ? starsHtml(best.stars) + ' ' + best.cost.toLocaleString('pl-PL') + ' zł'
         : 'budżet ' + lv.budget.toLocaleString('pl-PL') + ' zł';
       const sub = lv.jump
-        ? `przepaść ${lv.spec.gap} m · ${Math.round(lv.motoSpeed * 3.6)} km/h`
+        ? `${lv.vehicle === 'moto' ? '' : VEHICLES[lv.vehicle].name + ' · '}${lv.spec.gap} m · ${Math.round(lv.motoSpeed * 3.6)} km/h` +
+          ['islands', 'rings', 'winds'].map((k, j) => (lv[k].length ? ' ' + ['🏝️', '🔥', '💨'][j] : '')).join('')
         : lv.drawbridge
         ? `${SHIPS[lv.ship].name} · ${lv.spec.sides === 2 ? 'dwa skrzydła' : 'jedno skrzydło'}`
         : lv.military
@@ -1282,6 +1302,72 @@
     }
   }
 
+  // Strefy wiatru w skoczni: smugi płynące w kierunku podmuchu, rysowane za skałami
+  function drawWinds() {
+    const s = S.view.s, t = performance.now() / 1000;
+    const vw = S.level.view, y0 = S.level.water, H = vw.y1 - y0;
+    const frac = (n) => n - Math.floor(n);
+    for (const z of S.level.winds) {
+      const W = z.x1 - z.x0, a = Math.hypot(z.ax, z.ay) || 1;
+      const dx = z.ax / a, dy = z.ay / a;
+      const [sx0, sy1] = W2S(z.x0, vw.y1), [sx1, sy0] = W2S(z.x1, y0);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(sx0, sy1, sx1 - sx0, sy0 - sy1); ctx.clip();
+      ctx.fillStyle = 'rgba(200,235,255,0.13)';
+      ctx.fillRect(sx0, sy1, sx1 - sx0, sy0 - sy1);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.5, s * 0.08);
+      const n = Math.max(8, Math.round((W * H) / 11));
+      for (let i = 0; i < n; i++) {
+        // każda smuga ma stały „losowy” punkt startu i zawija się na brzegu strefy
+        const v = (2 + a * 0.45) * (0.8 + 0.4 * frac(i * 0.37));
+        const x = z.x0 + W * frac(frac(i * 0.618) + (dx * v * t) / W);
+        const y = y0 + H * frac(frac(i * 0.755 + 0.2) + (dy * v * t) / H);
+        const L = 0.8 + a * 0.09;
+        const [ax, ay] = W2S(x - dx * L, y - dy * L), [bx, by] = W2S(x, y);
+        ctx.strokeStyle = `rgba(255,255,255,${0.35 + 0.3 * frac(i * 0.53)})`;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        const k = s * 0.22, ux = dx * k, uy = -dy * k;
+        ctx.moveTo(bx - ux - uy * 0.7, by - uy + ux * 0.7); ctx.lineTo(bx, by); ctx.lineTo(bx - ux + uy * 0.7, by - uy - ux * 0.7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Płonąca obręcz widziana lekko z ukosa: tylna połowa za pojazdem, przednia przed nim
+  function drawRings(front) {
+    const s = S.view.s, t = performance.now() / 1000;
+    for (const ring of S.level.rings) {
+      const [cx, cy] = W2S(ring.x, ring.y);
+      const ry = ring.r * s, rx = ry * 0.32;
+      const side = front ? 1 : -1;
+      if (!front) {
+        const [, wy] = W2S(0, S.level.water);
+        ctx.strokeStyle = '#4a4f57'; ctx.lineWidth = Math.max(2, s * 0.12);
+        ctx.beginPath(); ctx.moveTo(cx, cy + ry); ctx.lineTo(cx, wy); ctx.stroke();
+      }
+      const n = 12;
+      for (let i = 0; i <= n; i++) {
+        const a = -Math.PI / 2 + (i / n) * Math.PI;
+        const fx = cx + side * Math.cos(a) * rx, fy = cy + Math.sin(a) * ry;
+        const h = s * (0.42 + 0.16 * Math.sin(t * 11 + i * 2.1 + side) + 0.08 * Math.sin(t * 23 + i));
+        for (const [k, color] of [[1, 'rgba(226,74,20,0.75)'], [0.6, 'rgba(255,190,50,0.9)']]) {
+          const w = s * 0.17 * k;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(fx - w, fy);
+          ctx.quadraticCurveTo(fx - w * 0.8, fy - h * 0.5 * k, fx + Math.sin(t * 7 + i) * s * 0.06, fy - h * k);
+          ctx.quadraticCurveTo(fx + w * 0.8, fy - h * 0.5 * k, fx + w, fy);
+          ctx.arc(fx, fy, w, 0, Math.PI);
+          ctx.fill();
+        }
+      }
+      ctx.strokeStyle = '#7a2a12'; ctx.lineWidth = Math.max(2, s * 0.1);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, side * -Math.PI / 2, side * Math.PI / 2); ctx.stroke();
+    }
+  }
+
   function drawFlag(fx) {
     const x = fx != null ? fx : S.level.finish;
     const gy = groundY(x);
@@ -1343,7 +1429,42 @@
       }
     };
 
-    if (style === 'moto') {
+    // głowa kierowcy w kasku
+    const helmet = (lx, ly, color) => {
+      const [hx, hy] = P(lx, ly);
+      ctx.beginPath(); ctx.arc(hx, hy, s * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+      line([[lx + 0.06, ly - 0.05], [lx + 0.19, ly - 0.03]], '#1b1d20', Math.max(2, s * 0.07));
+    };
+
+    if (style === 'cross') {
+      const lw = Math.max(1.5, s * 0.07);
+      wheel(0, rot1, r);
+      wheel(wb, rot2, r);
+      line([[0, 0], [0.55, 0.4], [0.95, 0.35]], '#8d949c', lw * 1.3);
+      line([[wb, 0], [wb - 0.32, 0.95]], '#c9ced4', lw * 1.5);
+      poly([[0.5, 0.1], [0.9, 0.1], [0.98, 0.48], [0.5, 0.48]], '#3b3f45');
+      poly([[-0.25, 0.86], [0.4, 0.68], [1.0, 0.55], [1.25, 0.82], [0.85, 0.86], [0.3, 0.8]], '#3fae49');
+      poly([[wb - 0.25, 0.56], [wb + 0.38, 0.48], [wb + 0.3, 0.58], [wb - 0.25, 0.7]], '#3fae49');
+      // kierowca stoi na podnóżkach
+      line([[0.5, 1.02], [0.85, 0.72], [0.7, 0.28]], '#1f2b3d', lw * 1.8);
+      line([[0.5, 1.02], [0.92, 1.48]], '#f07a22', lw * 2.4);
+      line([[0.92, 1.48], [1.2, 1.2], [wb - 0.3, 1.0]], '#f07a22', lw * 1.4);
+      helmet(1.04, 1.72, '#f4f6f8');
+    } else if (style === 'quad') {
+      const lw = Math.max(1.5, s * 0.07);
+      poly([[0.1, 0.05], [wb - 0.1, 0.05], [wb - 0.15, 0.4], [0.15, 0.4]], '#3b3f45');
+      poly([[-0.45, 0.5], [0.45, 0.5], [0.6, 0.38], [1.05, 0.38], [1.25, 0.52], [wb + 0.5, 0.5], [wb + 0.25, 0.78], [1.3, 0.82], [0.95, 0.68], [0.1, 0.72], [-0.35, 0.68]], '#2f6fb3');
+      line([[-0.4, 0.82], [0.2, 0.82]], '#1b1d20', lw * 1.2);
+      line([[0.5, 0.78], [0.98, 0.72], [0.95, 0.3]], '#24324a', lw * 2);
+      line([[0.5, 0.78], [0.72, 1.36]], '#c94a3a', lw * 2.6);
+      line([[0.72, 1.36], [1.0, 1.05], [1.3, 1.0]], '#c94a3a', lw * 1.5);
+      line([[1.22, 0.8], [1.32, 1.04]], '#1b1d20', lw);
+      helmet(0.8, 1.62, '#f0c419');
+      wheel(0, rot1, r);
+      wheel(wb, rot2, r);
+    } else if (style === 'moto') {
       const lw = Math.max(1.5, s * 0.07);
       wheel(0, rot1, r);
       wheel(wb, rot2, r);
@@ -1354,13 +1475,7 @@
       line([[0.6, 0.72], [0.82, 0.32], [1.0, 0.25]], '#24324a', lw * 1.6);
       line([[0.6, 0.72], [0.98, 1.3]], '#2f6fb3', lw * 2.4);
       line([[0.98, 1.3], [1.2, 1.0], [wb - 0.25, 0.9]], '#2f6fb3', lw * 1.4);
-      const [hx, hy] = P(1.08, 1.55);
-      ctx.beginPath(); ctx.arc(hx, hy, s * 0.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#f0c419'; ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
-      const [vx1, vy1] = P(1.14, 1.5), [vx2, vy2] = P(1.27, 1.52);
-      ctx.strokeStyle = '#1b1d20'; ctx.lineWidth = Math.max(2, s * 0.07);
-      ctx.beginPath(); ctx.moveTo(vx1, vy1); ctx.lineTo(vx2, vy2); ctx.stroke();
+      helmet(1.08, 1.55, '#f0c419');
     } else if (style === 'tank') {
       // gąsienica
       const tr = [];
@@ -1389,6 +1504,19 @@
         const [sx, sy] = P(-0.62, 0.5);
         ctx.beginPath(); ctx.arc(sx, sy, s * 0.28, 0, Math.PI * 2); ctx.fillStyle = '#1b1d20'; ctx.fill();
         mark(wb / 2, 0.42, 0.14);
+      } else if (style === 'stunt') {
+        poly([[-0.65, 0.1], [wb + 0.65, 0.1], [wb + 0.7, 0.45], [wb + 0.1, 0.66], [wb - 0.6, H + 0.22], [0.45, H + 0.22], [-0.1, 0.72], [-0.65, 0.7]], '#e2542a');
+        poly([[wb - 0.45, 0.7], [wb - 0.8, H + 0.1], [1.15, H + 0.1], [1.15, 0.7]], '#a9daf5');
+        poly([[1.0, 0.7], [1.0, H + 0.1], [0.5, H + 0.1], [0.12, 0.7]], '#a9daf5');
+        poly([[-0.65, 0.34], [wb + 0.68, 0.34], [wb + 0.69, 0.46], [-0.65, 0.46]], '#fff3d6');
+        poly([[-0.75, 0.98], [-0.2, 0.92], [-0.2, 0.98], [-0.75, 1.06]], '#1b1d20');
+        line([[-0.45, 0.7], [-0.45, 0.96]], '#1b1d20', Math.max(1.5, s * 0.06));
+        const [nx0, ny0] = P(wb / 2, 0.42);
+        ctx.beginPath(); ctx.arc(nx0, ny0, s * 0.24, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#1b1d20'; ctx.font = `800 ${s * 0.34}px system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('7', nx0, ny0);
       } else if (style === 'truck') {
         poly([[-0.7, 0.15], [wb - 1.3, 0.15], [wb - 1.3, H + 0.6], [-0.7, H + 0.6]], '#d8dee4');
         poly([[wb - 1.2, 0.15], [wb + 0.8, 0.15], [wb + 0.8, H - 0.1], [wb + 0.3, H + 0.4], [wb - 1.2, H + 0.4]], '#e0902a');
@@ -1636,6 +1764,7 @@
     drawBackground(w, h);
     if (S.level) {
       drawWater(w, h);
+      if (S.level.jump) drawWinds();
       drawTerrain();
       if (S.mode === 'build') {
         ctx.fillStyle = 'rgba(20,60,120,0.18)';
@@ -1645,8 +1774,10 @@
       drawPylons();
       drawFlag();
       if (S.level.drawbridge && S.sim && S.sim.vehicles.some(v => v.dir < 0)) drawFlag(S.level.finishL);
+      if (S.level.jump) drawRings(false);
       if (S.mode === 'build') drawBuild();
       else drawSim();
+      if (S.level.jump) drawRings(true);
     }
     ctx.restore();
   }

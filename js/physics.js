@@ -25,7 +25,11 @@
     apc:    { name: 'Transporter', style: 'apc',    wheelbase: 3.0, height: 1.2, r: 0.5,  massWheel: 500, massTop: 300, speed: 3.6, accel: 8 },
     tank:   { name: 'Czołg',       style: 'tank',   wheelbase: 3.4, height: 1.2, r: 0.55, massWheel: 750, massTop: 450, speed: 2.8, accel: 7 },
     // skocznia: motocykl startuje rozpędzony, a punkty nadwozia (kierowca) wykrywają wywrotkę
-    moto:   { name: 'Motocykl',    style: 'moto',   wheelbase: 1.5, height: 0.95, r: 0.34, massWheel: 70, massTop: 60, speed: 15, accel: 40, launch: true, rider: true },
+    moto:   { name: 'Motocykl',    style: 'moto',   wheelbase: 1.5, height: 0.95, r: 0.34, massWheel: 70, massTop: 60, speed: 15, accel: 40, launch: true, rider: true, who: 'motocyklista' },
+    // landMax – największa prędkość uderzenia bez wywrotki [m/s], airRot – obrót w locie [rad/s]
+    cross:  { name: 'Motocross',   style: 'cross',  wheelbase: 1.45, height: 0.95, r: 0.38, massWheel: 45, massTop: 40, speed: 15, accel: 40, launch: true, rider: true, who: 'crossowiec', landMax: 13, airRot: 2.4 },
+    quad:   { name: 'Quad',        style: 'quad',   wheelbase: 1.8, height: 0.95, r: 0.4, massWheel: 130, massTop: 90, speed: 15, accel: 40, launch: true, rider: true, who: 'kierowca quada', landMax: 7, airRot: 1.2 },
+    stunt:  { name: 'Auto kaskaderskie', style: 'stunt', wheelbase: 2.4, height: 0.9, r: 0.42, massWheel: 260, massTop: 150, speed: 15, accel: 40, launch: true, rider: true, who: 'kaskader w aucie', landMax: 8, airRot: 1.0 },
   };
 
   // Statki w mostach zwodzonych. parts: [szerokość, wysokość nad wodą] kolejnych brył
@@ -49,6 +53,8 @@
   const LAND_MAX = 9;        // m/s – największa prędkość uderzenia przy lądowaniu bez wywrotki
   const AIR_MIN = 0.15;      // s – po tylu sekundach w powietrzu kontakt z ziemią to lądowanie
   const AIR_ROT = 1.6;       // rad/s – jak szybko kierowca może obrócić motor w locie
+
+  const RING_MARGIN = 0.6;   // m – tyle od krawędzi obręczy musi przelecieć środek pojazdu
 
   const SUBSTEPS = 40;
   const JOINT_MASS = 6;
@@ -111,12 +117,13 @@
       // Kolumna pojazdów. Tryb cywilny: jeden pojazd.
       const convoy = (level.convoy || [{ type: level.vehicle || 'car', team: 'civil' }])
         .map(c => (c.after && this.opts.afterDir ? Object.assign({}, c, { dir: this.opts.afterDir }) : c));
-      const specOf = (type) => (type === 'moto' && level.motoSpeed ? Object.assign({}, VEHICLES.moto, { speed: level.motoSpeed }) : VEHICLES[type]);
+      const specOf = (type) => (VEHICLES[type].rider && level.motoSpeed ? Object.assign({}, VEHICLES[type], { speed: level.motoSpeed }) : VEHICLES[type]);
       this.vehicles = convoy.map((c, i) => ({
         idx: i, type: c.type, team: c.team, spec: specOf(c.type), state: 'waiting',
         parts: null, w1: null, w2: null, rot1: 0, rot2: 0, stillTime: 0,
         crossed: false, fell: false, target: specOf(c.type).speed, after: !!c.after, dir: c.dir || 1,
         crashed: false, crashCause: null, airborne: false, takeoffX: null, jump: 0,
+        jumps: 0, rings: 0, ringMissed: false, cx: null, cy: null,
       }));
       if (level.drawbridge) this.initDrawbridge();
       this.spawnVehicles();
@@ -362,6 +369,7 @@
         v.rot1 -= (v.w1.vx * dt) / r;
         v.rot2 -= (v.w2.vx * dt) / r;
         const speed = Math.hypot(v.w1.vx, v.w1.vy);
+        if (lv.rings && lv.rings.length && !v.ringMissed) this.checkRings(v);
         v.stillTime = speed < (v.spec.rider ? 0.4 : 0.15) && Math.abs(v.target) > 0.5 ? v.stillTime + dt : 0;
         if (!v.fell && v.parts.some(p => p.y < lv.water + 0.4)) v.fell = true;
         // pozycja tylnego koła względem mety w kierunku jazdy
@@ -373,6 +381,20 @@
           for (const p of v.parts) { p.w = 0; p.vx = p.vy = 0; }
         }
       }
+    }
+
+    // Płonące obręcze: w chwili mijania obręczy środek pojazdu musi być w jej wnętrzu
+    checkRings(v) {
+      const cx = (v.w1.x + v.w2.x) / 2, cy = (v.w1.y + v.w2.y + v.t1.y + v.t2.y) / 4;
+      if (v.cx != null) {
+        const ring = this.level.rings[v.rings];
+        if (ring && v.cx < ring.x && cx >= ring.x) {
+          const y = v.cy + (cy - v.cy) * (ring.x - v.cx) / (cx - v.cx);
+          if (Math.abs(y - ring.y) <= ring.r - RING_MARGIN) v.rings++;
+          else v.ringMissed = true;
+        }
+      }
+      v.cx = cx; v.cy = cy;
     }
 
     // Pojazd zwalnia, gdy przed nim jest inny pojazd
@@ -399,6 +421,18 @@
       // prędkość motocykla przed krokiem (do płynnego prowadzenia po rampie)
       for (const v of this.vehicles) {
         if (v.state === 'active' && v.spec.rider) v.preSpeed = Math.hypot((v.w1.vx + v.w2.vx) / 2, (v.w1.vy + v.w2.vy) / 2);
+      }
+
+      // Wiatr działa tylko na pojazd w powietrzu, w strefach level.winds (przyspieszenie w m/s²)
+      if (this.level.winds) {
+        for (const v of this.vehicles) {
+          if (v.state !== 'active' || (v.w1.air || 0) < 0.05 || (v.w2.air || 0) < 0.05) continue;
+          const cx = (v.w1.x + v.w2.x) / 2;
+          for (const z of this.level.winds) {
+            if (cx < z.x0 || cx > z.x1) continue;
+            for (const p of v.parts) { if (p.w === 0) continue; p.vx += z.ax * h; p.vy += z.ay * h; }
+          }
+        }
       }
 
       // w mostach zwodzonych grawitacja narasta przez pierwsze pół sekundy (bez wstrząsu na starcie)
@@ -468,7 +502,7 @@
         const lim = 0.6;
         const target = Math.max(-lim, Math.min(lim, Math.atan2(vy, Math.abs(vx)) * Math.sign(vx || 1)));
         let d = Math.atan2(Math.sin(target - ang), Math.cos(target - ang));
-        const maxRate = AIR_ROT * h;
+        const maxRate = (v.spec.airRot || AIR_ROT) * h;
         d = Math.max(-maxRate, Math.min(maxRate, d));
         const c = Math.cos(d), sn = Math.sin(d);
         for (const p of v.parts) {
@@ -484,13 +518,18 @@
         if (!v.crashed && (v.t1.contact || v.t2.contact)) { v.crashed = true; v.crashCause = 'rider'; }
         for (const wh of [v.w1, v.w2]) {
           if (wh.contact) {
-            if (!v.crashed && (wh.air || 0) > AIR_MIN && wh.impact > LAND_MAX) { v.crashed = true; v.crashCause = 'landing'; }
+            if (!v.crashed && (wh.air || 0) > AIR_MIN && wh.impact > (v.spec.landMax || LAND_MAX)) { v.crashed = true; v.crashCause = 'landing'; }
             wh.air = 0;
           } else wh.air = (wh.air || 0) + h;
         }
         const inAir = !v.w1.contact && !v.w2.contact && !v.t1.contact && !v.t2.contact;
         if (inAir && !v.airborne && v.w1.air > AIR_MIN) { v.airborne = true; v.takeoffX = Math.max(v.w1.x, v.w2.x); }
-        if (!inAir && v.airborne) { v.airborne = false; v.jump = Math.max(v.jump, Math.min(v.w1.x, v.w2.x) - v.takeoffX); }
+        if (!inAir && v.airborne) {
+          const d = Math.min(v.w1.x, v.w2.x) - v.takeoffX;
+          v.airborne = false;
+          v.jump = Math.max(v.jump, d);
+          if (d > 3) v.jumps++;
+        }
       }
 
       // Napęd: koła w kontakcie dążą do prędkości docelowej wzdłuż podłoża
@@ -590,14 +629,16 @@
       if (this.level.jump) {
         const v = vs[0];
         const jump = Math.max(v.jump, v.airborne ? Math.min(v.w1.x, v.w2.x) - v.takeoffX : 0);
-        if (v.fell) return { win: false, msg: 'Motocyklista spadł w przepaść.', reason: 'fell', jump };
+        const who = v.spec.who[0].toUpperCase() + v.spec.who.slice(1);
+        if (v.ringMissed) return { win: false, msg: `${who} nie trafił w płonącą obręcz.`, reason: 'ring', jump };
+        if (v.fell) return { win: false, msg: `${who} spadł w przepaść.`, reason: 'fell', jump };
         const landed = Math.min(v.w1.x, v.w2.x) > this.level.landX;
         // wynik dopiero po wylądowaniu za metą (motocykl nie może być w locie)
         const onGround = (v.w1.air || 0) < AIR_MIN && (v.w2.air || 0) < AIR_MIN;
-        if (v.crossed && (onGround || v.crashed)) return { win: true, clean: !v.crashed, cause: v.crashCause, jump };
+        if (v.crossed && (onGround || v.crashed)) return { win: true, clean: !v.crashed, cause: v.crashCause, jump, jumps: v.jumps };
         if (v.stillTime > 2 || this.time > 30) {
-          return landed ? { win: true, clean: false, cause: v.crashCause || 'stopped', jump }
-            : { win: false, msg: 'Motocyklista nie przeskoczył przepaści.', reason: 'short', jump };
+          return landed ? { win: true, clean: false, cause: v.crashCause || 'stopped', jump, jumps: v.jumps }
+            : { win: false, msg: `${who} nie przeskoczył przepaści.`, reason: 'short', jump };
         }
         return null;
       }

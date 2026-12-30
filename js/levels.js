@@ -12,7 +12,7 @@
 (function (global) {
   'use strict';
 
-  const FAR_L = -60, FAR_R = 120, BOTTOM = -40, X_LEFT = 8;
+  const FAR_L = -60, FAR_R = 120, BOTTOM = -40, CEIL_TOP = 60, X_LEFT = 8;
 
   const CHAPTERS = [
     { name: 'Podstawy', count: 10, desc: 'Pierwsze przeprawy. Naucz się, że trójkąt to najlepszy przyjaciel inżyniera.' },
@@ -531,113 +531,117 @@
   // ditch    – rów na rozbiegu: x0, x1 (względem krawędzi, ujemne), d – głębokość
   // rocks    – skały w przepaści: x, w, top; anchors: true – kotwy na szczycie skały
   const JUMP_CHAPTERS = [
-    { name: 'Pierwsze skoki', count: 5, desc: 'Rampa na kilku kotwach, rozpęd i przelot nad przepaścią.' },
-    { name: 'Kaskaderzy', count: 5, desc: 'Rowy, nawisy i skały. Każda plansza wymaga innej rampy.' },
-    { name: 'Mistrzowie przestworzy', count: 5, desc: 'Najdłuższe skoki. Rampy lądowania podparte na skałach i ścianach.' },
-    { name: 'Akrobaci', count: 15, desc: 'Kamienne bramy, podwójne rowy i nawisy. Każda kotwa ma znaczenie.' },
-    { name: 'Legendy', count: 15, desc: 'Skoki do 30 metrów, skalne lasy i wyspy w środku przepaści.' },
+    { name: 'Pierwsze skoki', count: 7, desc: 'Rampa na kilku kotwach, rozpęd i przelot nad przepaścią.' },
+    { name: 'Kaskaderzy', count: 9, desc: 'Jeden skok nie wystarczy: wyląduj na skalnej wyspie i wybij się jeszcze raz.' },
+    { name: 'Mistrzowie przestworzy', count: 10, desc: 'Skalne stropy, stalaktyty i płonące obręcze. Liczy się nie tylko długość, ale i wysokość lotu.' },
+    { name: 'Akrobaci', count: 9, desc: 'Motocross, quad i auto kaskaderskie. Każdy pojazd inaczej lata, ląduje i obciąża rampę.' },
+    { name: 'Legendy', count: 10, desc: 'Wiatr, który skraca, wydłuża i podnosi skoki – oraz wszystko, czego nauczyły poprzednie rozdziały.' },
   ];
 
+  // Odległości x liczone są od lewej krawędzi przepaści, wysokości (top, y) bezwzględnie.
+  // islands – wyspy do lądowania, ceilings – skalne stropy, rings – płonące obręcze,
+  // winds – strefy wiatru (ax w prawo, ay w górę), vehicle – pojazd (domyślnie motocykl),
+  // rev – zwiększ po zmianie układu planszy: stare rampy i wyniki graczy przestają do niej pasować.
   const JUMP_SPECS = [
-    // ---------- Rozdział 1 ----------
+    // ---------- Rozdział 1: Pierwsze skoki ----------
     { name: 'Pierwszy skok', gap: 8, speed: 14, anchorsL: [[-6, 0], [-3, 0], [0, 0]],
       hint: 'Rampa zaczyna się na ziemi i wznosi do krawędzi. Oprzyj ją na trzech kotwach.' },
     { name: 'Daleko od krawędzi', gap: 12, speed: 15, anchorsL: [[-9, 0], [-5, 0], [0, -3]],
       hint: 'Kotwy są daleko od krawędzi – ostatni fragment rampy podeprzyj z kotwy na ścianie.' },
     { name: 'W dół', gap: 12, yL: 9, yR: 6, speed: 15, anchorsL: [[-6, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
       hint: 'Drugi brzeg jest niżej. Rampa do lądowania pozwoli uniknąć wywrotki.' },
-    { name: 'Rów', gap: 10, speed: 15, ditch: { x0: -7, x1: -3, d: 3 }, anchorsL: [[-10, 0], [-7, 0], [-5, -3], [-3, 0], [0, 0]],
-      hint: 'Na rozbiegu jest rów. Rampa musi go przekryć.' },
-    { name: 'Skała w przepaści', gap: 14, speed: 16, rocks: [{ x: 6, w: 2, top: 9.5 }], anchorsL: [[-6, 0], [-3, 0], [0, -2]],
+    { name: 'Rów', rev: 2, gap: 10, speed: 17, ditch: { x0: -6, x1: -1, d: 3 }, anchorsL: [[-9, 0], [-6, 0], [-4, -3], [-1, 0], [0, -2]],
+      hint: 'Rów sięga prawie do krawędzi. Rampa musi zacząć się przed nim i go przekryć.' },
+    { name: 'Skała w przepaści', rev: 2, gap: 10, yR: 10, speed: 15, rocks: [{ x: 4, w: 2, top: 11.5 }], anchorsL: [[-6, 0], [-4, 0], [-2, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
       hint: 'Przeskocz nad skałą. Jeśli kierowca jej dotknie, będzie wywrotka.' },
-
-    // ---------- Rozdział 2 ----------
-    { name: 'Nawis', gap: 16, speed: 16, anchorsL: [[-7, 0], [-4, 0], [0, -2], [0, -5]],
-      hint: 'Rampę trzeba wysunąć nad przepaść, podpierając ją z kotew na ścianie.' },
+    { name: 'Wyższy brzeg', rev: 2, gap: 13, yR: 11, speed: 15, anchorsL: [[-7, 0], [-4, 0], [0, -2], [0, -5]], anchorsR: [[0, 0]],
+      hint: 'Brzeg lądowania jest 3 metry wyżej. Rampa musi być stroma.' },
     { name: 'Miękkie lądowanie', gap: 14, yL: 10, yR: 6, speed: 15, anchorsL: [[-6, 0], [-2, 0]], anchorsR: [[2, 0], [6, 0], [0, -3]],
       hint: 'Duży spadek. Bez rampy lądowania kierowca się wywróci.' },
-    { name: 'Półka', gap: 20, speed: 15, anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, -2], [0, -5], [3, 0]],
-      hint: 'Za daleko na zwykły skok. Wysuń rampę lądowania nad przepaść z kotew na ścianie.' },
-    { name: 'Dwie skały', gap: 18, speed: 17, rocks: [{ x: 5, w: 2, top: 10 }, { x: 11, w: 2, top: 11 }], anchorsL: [[-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Dwie skały na drodze. Skok musi być wysoki.' },
-    { name: 'Wysoki brzeg', gap: 12, yR: 11, speed: 16, ditch: { x0: -5, x1: -2, d: 2 }, anchorsL: [[-9, 0], [-5, 0], [-2, 0], [0, 0]], anchorsR: [[0, 0]],
-      hint: 'Brzeg lądowania jest 3 metry wyżej, a przed krawędzią jest rów.' },
 
-    // ---------- Rozdział 3 ----------
-    { name: 'Wielki kanion', gap: 24, speed: 18, anchorsL: [[-10, 0], [-6, 0], [-2, 0]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
-      hint: 'Pełna prędkość i idealny kąt. Ostatnie dwa metry rampy bez kotwy.' },
-    { name: 'Przez wieżę', gap: 18, speed: 17, rocks: [{ x: 8, w: 2, top: 11 }], anchorsL: [[-8, 0], [-4, 0], [0, -2]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Wysoka skała na środku. Leć wysoko.' },
-    { name: 'Ratunkowa rampa', gap: 24, speed: 15, rocks: [{ x: 16, w: 2, top: 4, anchors: true }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, -2], [0, 0]],
-      hint: 'Motocykl nie doleci do brzegu – rampa lądowania musi go złapać nad przepaścią. Podeprzyj ją na skale.' },
-    { name: 'Zjazd w dolinę', gap: 18, yL: 11, yR: 7, speed: 15, anchorsL: [[-4, 0], [0, -3]], anchorsR: [[0, -2], [0, -5], [3, 0], [7, 0]],
-      hint: 'Cztery metry w dół. Rampa lądowania zaczyna się nad przepaścią.' },
-    { name: 'Skok życia', gap: 28, yL: 10, yR: 9, speed: 18, rocks: [{ x: 20, w: 2, top: 4, anchors: true }], anchorsL: [[-10, 0], [-5, 0], [0, 0]], anchorsR: [[0, -2], [0, 0], [6, 0]],
-      hint: 'Najdłuższy skok w grze. Obie rampy muszą być perfekcyjne.' },
+    // ---------- Rozdział 2: Kaskaderzy (podwójne skoki) ----------
+    { name: 'Wyspa', rev: 2, gap: 34, speed: 15, islands: [{ x: 11, w: 12, top: 8 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Za daleko na jeden skok. Wyląduj na wyspie i wybij się z drugiej rampy.' },
+    { name: 'Schody w dół', rev: 2, gap: 36, yL: 12, yR: 7, speed: 13, islands: [{ x: 11, w: 13, top: 10 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Każde lądowanie jest niżej od poprzedniego. Na końcu przyda się rampa lądowania.' },
+    { name: 'Schody w górę', rev: 2, gap: 34, yL: 7, yR: 13, speed: 16, islands: [{ x: 11, w: 12, top: 10 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0]],
+      hint: 'Dwa razy trzy metry w górę. Obie rampy muszą być strome.' },
+    { name: 'Ciasna wyspa', rev: 2, gap: 27, speed: 12, islands: [{ x: 9, w: 9, top: 9, anchors: [-3, 0] }], anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Mało miejsca na wyspie: wyląduj tuż za krawędzią, żeby zmieściła się druga rampa.' },
+    { name: 'Długi drugi skok', rev: 2, gap: 42, speed: 16, islands: [{ x: 10, w: 13, top: 8, anchors: [-7, -4, 0] }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, -2], [0, 0], [4, 0]],
+      hint: 'Pierwszy skok jest krótki, drugi – bardzo długi. Każda rampa ma inne zadanie.' },
+    { name: 'Skała za wyspą', rev: 2, gap: 37, speed: 16, islands: [{ x: 10, w: 13, top: 8 }], rocks: [{ x: 29, w: 2, top: 13 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Za wyspą stoi wysoka skała. Drugi skok musi iść nad nią.' },
+    { name: 'Głęboka wyspa', rev: 2, gap: 39, yL: 12, yR: 12, speed: 14, islands: [{ x: 14, w: 14, top: 10, anchors: [-7, -4, -2, 0] }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0]],
+      hint: 'Wyspa leży w dole. Skocz w dół łagodnie, a potem wydostań się na górę.' },
+    { name: 'Dwie wyspy', rev: 2, gap: 46, speed: 14, islands: [{ x: 9, w: 10, top: 8 }, { x: 27, w: 9, top: 8 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Trzy skoki z rzędu. Budżet musi wystarczyć na trzy rampy.' },
+    { name: 'Góra i dół', rev: 2, gap: 57, yL: 8, yR: 9, speed: 14, islands: [{ x: 7, w: 14, top: 11 }, { x: 35, w: 16, top: 8 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Najpierw wysoko, potem głęboko w dół. Każda z trzech ramp będzie inna.' },
 
-    // ---------- Rozdział 4: Akrobaci ----------
-    { name: 'Długi rozbieg', gap: 14, speed: 15, anchorsL: [[-10, 0], [-6, 0], [-1, 0]],
-      hint: 'Kotwy daleko od siebie – rampa musi być długa i dobrze podparta.' },
-    { name: 'Podwójny rów', gap: 12, speed: 16, ditch: { x0: -9, x1: -5, d: 3 }, anchorsL: [[-9, 0], [-7, -3], [-5, 0], [-2, 0], [0, -2]],
-      hint: 'Rów na rozbiegu i przepaść za nim. Przekryj rów i wybij się z krawędzi.' },
-    { name: 'Wysoka półka', gap: 14, yR: 11, speed: 17, anchorsL: [[-8, 0], [-4, 0], [0, -3]], anchorsR: [[0, 0], [3, 0]],
-      hint: 'Drugi brzeg jest 3 m wyżej. Potrzebny wysoki łuk.' },
-    { name: 'Skok w dół', gap: 16, yL: 12, yR: 7, speed: 15, anchorsL: [[-6, 0], [-2, 0]], anchorsR: [[0, -2], [4, 0], [8, 0]],
-      hint: 'Pięć metrów w dół. Rampa lądowania złagodzi uderzenie.' },
-    { name: 'Kamienna brama', gap: 16, speed: 17, rocks: [{ x: 4, w: 2, top: 10.5 }, { x: 10, w: 2, top: 10.5 }], anchorsL: [[-6, 0], [-3, 0], [0, -2]], anchorsR: [[0, 0], [4, 0]],
-      hint: 'Dwie skały jak brama. Przeleć nad obiema.' },
-    { name: 'Wieża na środku', gap: 20, speed: 16, rocks: [{ x: 9, w: 2, top: 5, anchors: true }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
-      hint: 'Niska skała z kotwami w środku przepaści – może się przydać.' },
-    { name: 'Wąska kotwa', gap: 12, speed: 15, anchorsL: [[-3, 0], [0, -3]], anchorsR: [[2, 0]],
-      hint: 'Tylko dwie kotwy po stronie startu. Rampa musi być krótka i stroma.' },
-    { name: 'Nawis II', gap: 18, speed: 16, anchorsL: [[-5, 0], [0, -2], [0, -5]], anchorsR: [[0, 0], [5, 0]],
-      hint: 'Wysuń rampę nad przepaść z kotew na ścianie.' },
-    { name: 'Rampa lądowania', gap: 22, speed: 16, anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, -2], [0, -5], [0, 0], [4, 0]],
-      hint: 'Za daleko na zwykły skok. Rampa lądowania musi wyjść nad przepaść.' },
-    { name: 'Rów i skała', gap: 14, speed: 16, ditch: { x0: -6, x1: -3, d: 2 }, rocks: [{ x: 7, w: 2, top: 9.5 }], anchorsL: [[-9, 0], [-6, 0], [-3, 0], [0, 0]],
-      hint: 'Rów na rozbiegu i skała w przepaści.' },
-    { name: 'Głęboki kanion', gap: 18, yL: 10, yR: 10, speed: 17, anchorsL: [[-7, 0], [-3, 0], [0, -4]], anchorsR: [[0, 0], [6, 0]],
-      hint: 'Wysokie brzegi i daleki skok.' },
-    { name: 'Pod górkę', gap: 14, yR: 12, speed: 18, anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0]],
-      hint: 'Cztery metry w górę – rampa musi być stroma.' },
-    { name: 'Przez dwie wieże', gap: 20, speed: 18, rocks: [{ x: 6, w: 2, top: 11 }, { x: 13, w: 2, top: 11 }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Dwie wysokie skały na torze lotu.' },
-    { name: 'Skała ratunkowa', gap: 22, speed: 16, rocks: [{ x: 16, w: 2, top: 5, anchors: true }], anchorsL: [[-6, 0], [-2, 0], [0, -2]], anchorsR: [[0, -2], [0, 0]],
-      hint: 'Rampę lądowania podeprzyj na skale przed drugim brzegiem.' },
-    { name: 'Festiwal akrobatów', gap: 24, yL: 10, yR: 9, speed: 18, ditch: { x0: -8, x1: -5, d: 3 }, anchorsL: [[-10, 0], [-8, 0], [-5, 0], [-2, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Finał rozdziału: rów, długi skok i lądowanie.' },
+    // ---------- Rozdział 3: Mistrzowie przestworzy (stropy i obręcze) ----------
+    { name: 'Niski strop', rev: 2, gap: 15, speed: 17, ceilings: [{ x: 2, w: 10, y: 12.2 }], anchorsL: [[-6, 0], [-3, 0], [0, -2]], anchorsR: [[0, -2], [0, 0], [4, 0]],
+      hint: 'Nad przepaścią wisi skała. Leć płasko – wysoki skok skończy się uderzeniem w strop.' },
+    { name: 'Płonąca obręcz', rev: 2, gap: 9, yR: 10, speed: 15, rings: [{ x: 5, y: 14 }], anchorsL: [[-6, 0], [-4, 0], [-2, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Przeleć przez środek obręczy. Od kształtu rampy zależy, jak wysoko poleci motocykl.' },
+    { name: 'Stalaktyt', rev: 2, gap: 22, speed: 16, ceilings: [{ x: 9, w: 2, y: 13 }], anchorsL: [[-7, 0], [-3, 0], [0, -2]], anchorsR: [[0, -2], [0, -5], [0, 0], [4, 0]],
+      hint: 'Stalaktyt wisi w najwyższym punkcie zwykłego skoku. Leć nisko i wyjdź po motocykl rampą lądowania.' },
+    { name: 'Okno skalne', rev: 2, gap: 16, speed: 15, rocks: [{ x: 7, w: 2, top: 9 }], ceilings: [{ x: 8, w: 2, y: 16 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Skała z dołu, stalaktyt z góry. Traf w okno między nimi.' },
+    { name: 'Wysoka obręcz', rev: 2, gap: 16, speed: 17, rings: [{ x: 7, y: 17 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Obręcz wisi bardzo wysoko. Wybij się stromo i przygotuj miękkie lądowanie.' },
+    { name: 'Tunel', rev: 2, gap: 20, yL: 11, yR: 8, speed: 15, ceilings: [{ x: -4, w: 20, y: 15 }], anchorsL: [[-6, 0], [-3, 0], [0, -2]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
+      hint: 'Strop zaczyna się już nad rampą, a drugi brzeg leży niżej.' },
+    { name: 'Dwie obręcze', rev: 2, gap: 18, yR: 10, speed: 15, rings: [{ x: 4, y: 13.5 }, { x: 13, y: 13.8 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Dwie obręcze na jednym łuku. Musi się zgadzać i kąt, i wysokość.' },
+    { name: 'Obręcz za wyspą', rev: 2, gap: 36, speed: 15, islands: [{ x: 10, w: 12, top: 8 }], rings: [{ x: 29, y: 13.2 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Pierwszy skok na wyspę, drugi przez ogień.' },
+    { name: 'Wyspa pod stropem', rev: 2, gap: 36, speed: 15, islands: [{ x: 10, w: 13, top: 8 }], rocks: [{ x: 28, w: 2, top: 11.5 }], ceilings: [{ x: 1, w: 8, y: 12.4 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Pierwszy skok nisko pod stropem, drugi wysoko nad skałą.' },
+    { name: 'Ucho igielne', rev: 2, gap: 18, yL: 9, yR: 11, speed: 15, rocks: [{ x: 5, w: 2, top: 12 }], ceilings: [{ x: 14, w: 2, y: 15.8 }], rings: [{ x: 10, y: 14.3 }], anchorsL: [[-7, 0], [-4, 0], [0, 0], [0, -3]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Nad skałą, przez obręcz i pod stalaktytem – w jednym skoku.' },
 
-    // ---------- Rozdział 5: Legendy ----------
-    { name: 'Wielki skok', gap: 26, speed: 19, anchorsL: [[-10, 0], [-6, 0], [-2, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Dwadzieścia sześć metrów na pełnej prędkości.' },
-    { name: 'Nawis nad nawisem', gap: 24, speed: 17, anchorsL: [[-6, 0], [-3, 0], [0, -2], [0, -5]], anchorsR: [[0, -2], [0, -5], [3, 0]],
-      hint: 'Obie rampy trzeba wysunąć nad przepaść.' },
-    { name: 'Trzy skały', gap: 22, speed: 18, rocks: [{ x: 5, w: 2, top: 9.5 }, { x: 10, w: 2, top: 10.5 }, { x: 15, w: 2, top: 9.5 }], anchorsL: [[-6, 0], [-2, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Trzy skały na torze lotu.' },
-    { name: 'Spadek', gap: 20, yL: 12, yR: 8, speed: 16, anchorsL: [[-5, 0], [0, -3]], anchorsR: [[0, -2], [0, -5], [3, 0], [7, 0]],
-      hint: 'Cztery metry w dół. Bez dobrej rampy lądowania – wywrotka.' },
-    { name: 'Ściana', gap: 16, yR: 12, speed: 18, anchorsL: [[-9, 0], [-5, 0], [0, -2]], anchorsR: [[0, 0], [3, 0]],
-      hint: 'Drugi brzeg wyrasta jak ściana – cztery metry wyżej.' },
-    { name: 'Rowy', gap: 14, speed: 17, ditch: { x0: -10, x1: -6, d: 3 }, anchorsL: [[-10, 0], [-8, -3], [-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Szeroki rów daleko od krawędzi. Na dnie rowu jest kotwa.' },
-    { name: 'Wyspa', gap: 26, speed: 17, rocks: [{ x: 12, w: 2, top: 6, anchors: true }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
-      hint: 'Skalna wyspa w połowie przepaści.' },
-    { name: 'Wysoko i daleko', gap: 22, yL: 9, yR: 11, speed: 19, anchorsL: [[-10, 0], [-5, 0], [-1, 0]], anchorsR: [[0, 0], [4, 0]],
-      hint: 'Daleko i dwa metry w górę.' },
-    { name: 'Brama skalna', gap: 20, speed: 18, rocks: [{ x: 8, w: 4, top: 10 }], anchorsL: [[-8, 0], [-4, 0], [0, -2]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Szeroka, wysoka skała na środku.' },
-    { name: 'Ostatnia półka', gap: 26, speed: 17, anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, -2], [0, -5], [0, 0], [3, 0]],
-      hint: 'Rampa lądowania daleko nad przepaścią.' },
-    { name: 'Kanion rzeki', gap: 28, yL: 11, yR: 10, speed: 18, rocks: [{ x: 14, w: 2, top: 4, anchors: true }], anchorsL: [[-10, 0], [-5, 0], [0, 0]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
-      hint: 'Długi skok nad rzeką ze skałą w nurcie.' },
-    { name: 'Rów nad przepaścią', gap: 22, speed: 18, ditch: { x0: -7, x1: -3, d: 3 }, anchorsL: [[-10, 0], [-7, 0], [-3, 0], [0, -2]], anchorsR: [[0, 0], [4, 0], [8, 0]],
-      hint: 'Rów tuż przed krawędzią i długi skok.' },
+    // ---------- Rozdział 4: Akrobaci (inne pojazdy) ----------
+    { name: 'Motocross', rev: 2, vehicle: 'cross', gap: 16, yL: 11, yR: 7, speed: 14, anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Skok w dół i żadnej kotwy po drugiej stronie. Motocross ma miękkie zawieszenie, ale wyląduje tylko z dobrego kąta.' },
+    { name: 'Ciężki quad', rev: 2, vehicle: 'quad', gap: 13, yL: 9, yR: 7, speed: 15, anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Quad źle znosi twarde lądowania. Rampa lądowania musi przejąć uderzenie.' },
+    { name: 'Auto kaskaderskie', rev: 2, vehicle: 'stunt', gap: 14, yR: 10, speed: 16, anchorsL: [[-7, 0], [-4, 0], [0, -3], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Auto waży trzy razy więcej niż motocykl. Podeprzyj rampę solidnie.' },
+    { name: 'Skok przez skały', rev: 2, vehicle: 'cross', gap: 16, yR: 11, speed: 15, rocks: [{ x: 4, w: 2, top: 12.5 }, { x: 9, w: 2, top: 13.5 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Bardzo wysokie skały i brak kotew do lądowania. Motocross zniesie twarde przyziemienie.' },
+    { name: 'Auto na nawisie', rev: 2, vehicle: 'stunt', gap: 19, speed: 16, anchorsL: [[-6, 0], [-3, 0], [0, -2], [0, -4]], anchorsR: [[0, -2], [0, -4], [0, 0], [4, 0]],
+      hint: 'Ciężkie auto na rampie wysuniętej nad przepaść. Wspornik musi wytrzymać.' },
+    { name: 'Quad na wyspie', rev: 2, vehicle: 'quad', gap: 36, yL: 9, speed: 15, islands: [{ x: 11, w: 13, top: 8, anchors: [-9, -6, -3, 0] }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Dwa skoki i dwa łagodne lądowania ciężkim quadem.' },
+    { name: 'Auto przez ogień', rev: 2, vehicle: 'stunt', gap: 16, speed: 17, rings: [{ x: 8, y: 13.6, r: 2 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Auto jest długie i wolno obraca się w locie. Celuj środkiem w obręcz.' },
+    { name: 'Crossowe schody', rev: 2, vehicle: 'cross', gap: 64, yL: 14, yR: 7, speed: 13, islands: [{ x: 11, w: 14, top: 10 }, { x: 35, w: 16, top: 8, anchors: [-6, -3, 0] }], anchorsL: [[-6, 0], [-3, 0], [0, 0]],
+      hint: 'Trzy zeskoki po skalnych stopniach, łącznie siedem metrów w dół.' },
+    { name: 'Quad pod stropem', rev: 2, vehicle: 'quad', gap: 17, yR: 7, speed: 17, ceilings: [{ x: 2, w: 9, y: 12.6 }], anchorsL: [[-6, 0], [-3, 0], [0, -2]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
+      hint: 'Leć nisko pod skałą i wyląduj miękko.' },
+
+    // ---------- Rozdział 5: Legendy (wiatr i wszystko naraz) ----------
+    { name: 'Pod wiatr', rev: 2, gap: 14, yR: 10, speed: 16, winds: [{ ax: -6 }], anchorsL: [[-4, 0], [0, 0], [0, -3]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Wiatr w twarz skraca skok. Im dłużej w powietrzu, tym więcej tracisz.' },
+    { name: 'Z wiatrem', rev: 2, gap: 28, speed: 17, winds: [{ ax: 7 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Wiatr w plecy niesie daleko, ale tylko tych, którzy są długo w powietrzu.' },
+    { name: 'Komin powietrzny', rev: 2, gap: 18, yR: 10, speed: 15, winds: [{ x: 4, w: 10, ay: 8 }], anchorsL: [[-6, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'W środku przepaści wiatr wieje w górę. Wleć w niego i daj się unieść.' },
+    { name: 'Zdradliwy podmuch', rev: 2, gap: 17, speed: 18, rocks: [{ x: 13, w: 2, top: 10 }], winds: [{ x: 7, w: 6, ay: -14 }], anchorsL: [[-7, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Nad przepaścią wiatr spycha w dół, wprost na skałę.' },
+    { name: 'Ogień i wiatr', rev: 2, gap: 11, yR: 11, speed: 17, rings: [{ x: 6, y: 14.8 }], winds: [{ x: 0, w: 9, ax: -4 }], anchorsL: [[-6, 0], [-4, 0], [-2, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Wiatr hamuje przed obręczą. Weź na niego poprawkę.' },
+    { name: 'Auto pod wiatr', rev: 2, vehicle: 'stunt', gap: 16, yL: 10, yR: 8, speed: 18, winds: [{ ax: -6 }], anchorsL: [[-7, 0], [-4, 0], [0, -3], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Ciężkie auto, wiatr w twarz i twarde lądowanie do złagodzenia.' },
+    { name: 'Wietrzna wyspa', rev: 2, gap: 48, yR: 10, speed: 16, islands: [{ x: 13, w: 14, top: 7 }], winds: [{ x: 0, w: 13, ax: -6 }, { x: 27, w: 19, ax: 5 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Do wyspy pod wiatr, za wyspą z wiatrem.' },
     { name: 'Skalny las', gap: 24, speed: 19, rocks: [{ x: 4, w: 2, top: 10 }, { x: 9, w: 2, top: 11.5 }, { x: 14, w: 2, top: 11 }, { x: 19, w: 2, top: 10 }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
       hint: 'Cztery skały. Lot musi być wysoki przez całą drogę.' },
-    { name: 'Przepaść bez dna', gap: 28, yL: 11, yR: 10, speed: 18, rocks: [{ x: 18, w: 2, top: 4, anchors: true }], anchorsL: [[-10, 0], [-5, 0], [0, 0]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
-      hint: 'Dwadzieścia osiem metrów. Złap motocyklistę rampą podpartą na skale.' },
-    { name: 'Skok stulecia', gap: 30, yL: 11, yR: 10, speed: 19, ditch: { x0: -9, x1: -6, d: 3 }, rocks: [{ x: 10, w: 2, top: 4, anchors: true }, { x: 20, w: 2, top: 4, anchors: true }], anchorsL: [[-10, 0], [-9, 0], [-6, 0], [-2, 0]], anchorsR: [[0, -2], [0, 0], [4, 0], [8, 0]],
-      hint: 'Wielki finał: rów, dwie skały i 30 metrów przepaści.' },
+    { name: 'Tor przeszkód', rev: 2, gap: 54, speed: 13, islands: [{ x: 8, w: 11, top: 8 }, { x: 31, w: 12, top: 8 }], ceilings: [{ x: 1, w: 8, y: 11.9 }], rings: [{ x: 23, y: 12.2 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+      hint: 'Trzy skoki: pod stropem, przez ogień i na drugi brzeg.' },
+    { name: 'Skok stulecia', rev: 2, gap: 51, yL: 11, yR: 12, speed: 18, ditch: { x0: -9, x1: -6, d: 3 }, islands: [{ x: 13, w: 20, top: 11 }], rings: [{ x: 42, y: 14.5 }], winds: [{ x: 0, w: 13, ax: -4 }, { x: 35, w: 8, ay: 7 }], anchorsL: [[-10, 0], [-9, 0], [-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
+      hint: 'Wielki finał: rów, wiatr w twarz, wyspa, komin powietrzny i płonąca obręcz.' },
   ];
 
   function buildJump(spec, i, opts) {
@@ -664,11 +668,27 @@
         terrain.push([[x0 - 0.6, BOTTOM], [x0 - 0.2, t - 2], [x0 + 0.3, t], [x1 - 0.3, t], [x1 + 0.2, t - 2], [x1 + 0.6, BOTTOM]]);
       }
     }
-    const top = Math.max(yL, yR) + 10;
+    // wyspy: płaskie skały, na których trzeba wylądować i wybić się ponownie
+    const islands = (spec.islands || []).map((s) => {
+      const x0 = xL + s.x, x1 = x0 + s.w, t = s.top;
+      terrain.push([[x0 + 0.6, BOTTOM], [x0 + 0.4, t - 3], [x0, t - 1], [x0, t], [x1, t], [x1, t - 1], [x1 - 0.4, t - 3], [x1 - 0.6, BOTTOM]]);
+      for (const a of s.anchors || [-6, -3, 0]) anchors.push([x1 + a, t]);
+      return { x0, x1, y: t };
+    });
+    // skalne stropy zwisające z góry; y to najniższy punkt
+    for (const c of spec.ceilings || []) {
+      const x0 = xL + c.x, x1 = x0 + c.w;
+      terrain.push([[x0 - 0.8, CEIL_TOP], [x0 - 0.3, c.y + 1.5], [x0 + 0.3, c.y], [x1 - 0.3, c.y], [x1 + 0.3, c.y + 1.5], [x1 + 0.8, CEIL_TOP]]);
+    }
+    const top = Math.max(yL, yR, ...islands.map(s => s.y), ...(spec.rings || []).map(r => r.y - 5)) + 10;
     const budgets = opts.budgets || [];
     return {
       name: spec.name,
       hint: spec.hint,
+      rev: spec.rev || 1,
+      islands,
+      rings: (spec.rings || []).map(r => ({ x: xL + r.x, y: r.y, r: r.r || 1.7 })),
+      winds: (spec.winds || []).map(z => ({ x0: xL + (z.x || 0), x1: xL + (z.x || 0) + (z.w || gap), ax: z.ax || 0, ay: z.ay || 0 })),
       chapter: chapterOf(i, opts.chapters),
       view: { x0: 0, x1: xR + 16, y0: 0, y1: top },
       build: { x0: 1, x1: xR + 15, y0: 1, y1: top - 1 },
@@ -681,7 +701,7 @@
       finish: xR + 13,
       landX: xR,
       budget: spec.budget || budgets[i] || 99999,
-      vehicle: 'moto',
+      vehicle: spec.vehicle || 'moto',
       motoSpeed: spec.speed || 15,
       jump: true,
       spec,

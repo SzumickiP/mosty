@@ -66,14 +66,18 @@ albo z prawej – więc most trzeba opuścić. Kolejne rozdziały wprowadzają:
 - **filary w nurcie** – zawias stoi na filarze, a od brzegu trzeba zbudować nieruchomy most dojazdowy,
 - **brzegi na różnych wysokościach** – skrzydła muszą być pochylone.
 
-**Skocznia** – 45 plansz w pięciu rozdziałach: **Pierwsze skoki**, **Kaskaderzy**, **Mistrzowie przestworzy**,
-**Akrobaci** i **Legendy**. Rozpędzony motocyklista wjeżdża na zbudowaną rampę i przeskakuje
-przepaść. Na każdej planszy jest tylko kilka kotew w określonych miejscach: rampę trzeba czasem wysunąć nad
-przepaść z kotew na ścianie, przekryć rów na rozbiegu albo podeprzeć rampę lądowania na skale w przepaści.
-Gwiazdki: ★ za przeskok, ★ za lądowanie bez wywrotki, ★ za koszt do 75% budżetu.
+**Skocznia** – 45 plansz w pięciu rozdziałach. Rozpędzony pojazd wjeżdża na zbudowaną rampę i przeskakuje
+przepaść. Kotwy są tylko w kilku miejscach, więc rampę trzeba czasem wysunąć nad przepaść z kotew na ścianie
+albo zbudować też rampę lądowania. Każdy rozdział dokłada coś nowego:
+- **Pierwsze skoki** – podstawy: rowy, skały i brzegi na różnych wysokościach,
+- **Kaskaderzy** – skalne wyspy: trzeba na nich wylądować i wybić się z kolejnej rampy,
+- **Mistrzowie przestworzy** – skalne stropy, stalaktyty i płonące obręcze, przez które trzeba przelecieć,
+- **Akrobaci** – inne pojazdy: motocross znosi twarde lądowania, a quad i auto kaskaderskie wymagają łagodnych,
+- **Legendy** – wiatr, który działa na pojazd w locie, oraz połączenie wszystkich elementów.
 
+W cywilnej, militarnej i zwodzonej gwiazdki są za koszt: 1 za przejście, 2 za koszt do 85% budżetu, 3 za koszt
+do 70% budżetu. W skoczni: ★ za przeskok, ★ za lądowanie bez wywrotki, ★ za koszt do 75% budżetu.
 We wszystkich wersjach kolejna plansza odblokowuje się po przejściu poprzedniej.
-Gwiazdki: 1 za przejście, 2 za koszt do 85% budżetu, 3 za koszt do 70% budżetu.
 
 ## Struktura
 
@@ -92,3 +96,5 @@ Gwiazdki: 1 za przejście, 2 za koszt do 85% budżetu, 3 za koszt do 70% budżet
 2. Uruchom `node tools/budzety.js` – narzędzie sprawdzi, czy każdą planszę da się przejść,
    i zapisze nowe budżety do `js/budgets.js`. `node tools/budzety.js 12 m3 z5 s2` sprawdza tylko
    wybrane plansze, a `ZAPISZ=1 node tools/budzety.js z5` dodatkowo dopisuje ich budżety.
+3. Po zmianie układu planszy skoczni zwiększ jej `rev`. Stare konstrukcje i wyniki graczy na tej planszy
+   przestaną być wtedy wczytywane, bo nie pasują do nowego układu.

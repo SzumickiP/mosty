@@ -410,7 +410,7 @@ function solidGround(level, x) {
   return !(dt && x > xL + dt.x0 && x < xL + dt.x1);
 }
 
-function jumpCandidate(level, takeoff, landing) {
+function jumpCandidate(level, takeoff, landing, mids = []) {
   const beams = [];
   const seen = new Set();
   const add = (a, b, type) => {
@@ -438,6 +438,17 @@ function jumpCandidate(level, takeoff, landing) {
   for (let i = 0; i < nodes.length - 1; i++) add(nodes[i], nodes[i + 1], 'road');
   if (!supportNodes(level, add, nodes, supported)) return null;
 
+  // rampy na wyspach, kończące się na prawej krawędzi wyspy
+  for (let i = 0; i < mids.length; i++) {
+    const isl = level.islands[i];
+    let mx = isl.x1 - mids[i].reduce((a, b) => a + b, 0), mh = 0;
+    if (mx < isl.x0) return null;
+    const mn = [[mx, isl.y]];
+    for (const dx of mids[i]) { mx += dx; mh += 1; mn.push([mx, isl.y + mh]); }
+    for (let j = 0; j < mn.length - 1; j++) add(mn[j], mn[j + 1], 'road');
+    if (!supportNodes(level, add, mn, supported)) return null;
+  }
+
   // rampa lądowania: szczyt nad punktem xR - e, zjazd w prawo aż do poziomu brzegu
   if (landing) {
     let lx = xR - landing.e, lh = landing.prof.length;
@@ -451,7 +462,9 @@ function jumpCandidate(level, takeoff, landing) {
   return beams;
 }
 
-function jumpSimulate(level, beams) {
+// opts.island: zakończ, gdy pojazd bez wywrotki dojedzie pod koniec wyspy o tym numerze;
+// opts.clean: zakończ przy wywrotce (szukamy tylko czystych przejazdów)
+function jumpSimulate(level, beams, opts = {}) {
   const sim = new Sim(level, { beams });
   let maxStress = 0, reachX = -Infinity;
   const yR = level.edgeR[1];
@@ -461,13 +474,63 @@ function jumpSimulate(level, beams) {
     if (v.state === 'active' && Math.min(v.w1.y, v.w2.y) > yR + 0.3) reachX = Math.max(reachX, Math.max(v.w1.x, v.w2.x));
     if (sim.brokenCount) return { win: false, reachX };
     maxStress = Math.max(maxStress, stressOf(sim));
+    if (opts.clean && v.crashed) return { win: false, reachX };
+    if (opts.island != null) {
+      const s = level.islands[opts.island];
+      const low = Math.min(v.w1.y, v.w2.y) - v.spec.r - s.y;
+      if (!v.crashed && v.w1.x > s.x0 && v.w2.x > s.x1 - 3 && v.w2.x < s.x1 && low > -0.1 && low < 0.6) return { win: false, island: true, reachX };
+    }
     const r = sim.result();
-    if (r) return r.win ? { win: true, clean: r.clean, jump: r.jump, maxStress, reachX } : { win: false, reachX };
+    if (r) return r.win ? { win: true, clean: r.clean, jump: r.jump, maxStress, reachX } : { win: false, reachX, ring: r.reason === 'ring' };
   }
   return { win: false, reachX };
 }
 
-// Najtańszy zestaw ramp z czystym lądowaniem; jeśli takiego nie ma – najtańszy udany skok
+// Plansze z wyspami: rampy dobierane etapami, od lewej do prawej. Z każdego etapu zostają
+// najtańsze zestawy, po których pojazd czysto ląduje na następnej wyspie.
+function solveIslands(level) {
+  const KEEP = 14;
+  const [xL, yL] = level.edgeL;
+  const [xR] = level.edgeR;
+  const overhang = level.anchors.some(a => a[0] === xL && a[1] < yL);
+  const byCost = (list) => list.sort((a, b) => a.cost - b.cost);
+  const make = (takeoff, mids, landing) => {
+    const beams = jumpCandidate(level, takeoff, landing, mids);
+    return beams && { opt: { takeoff, mids, landing }, beams, cost: Geo.designCost(beams) };
+  };
+  let tested = 0;
+  const filter = (cands, ok, opts) => {
+    const out = [];
+    for (const c of byCost(cands)) {
+      if (out.length >= KEEP) break;
+      tested++;
+      if (ok(jumpSimulate(level, c.beams, opts))) out.push(c);
+    }
+    return out;
+  };
+  let seqs = [];
+  for (const prof of rampProfiles(4, 9)) for (const lip of overhang ? [xL, xL + 2, xL + 3] : [xL]) seqs.push(make({ prof, lip }, [], null));
+  seqs = filter(seqs.filter(Boolean), r => r.island, { island: 0, clean: true });
+  const profs = rampProfiles(4, 9);
+  level.islands.forEach((s, i) => {
+    const next = [];
+    for (const q of seqs) for (const prof of profs) next.push(make(q.opt.takeoff, [...q.opt.mids, prof], null));
+    const last = i === level.islands.length - 1;
+    seqs = filter(next.filter(Boolean), last ? r => r.win || (!r.ring && r.reachX >= xR - 9) : r => r.island, last ? { clean: true } : { island: i + 1, clean: true });
+  });
+  const landings = [null];
+  for (const prof of [[], ...rampProfiles(3, 8)]) for (const e of [0, 2, 4, 6]) if (prof.length || e) landings.push({ prof, e });
+  const cands = [];
+  for (const q of seqs) for (const l of landings) { const c = make(q.opt.takeoff, q.opt.mids, l); if (c) cands.push(c); }
+  for (const c of byCost(cands)) {
+    tested++;
+    const r = jumpSimulate(level, c.beams, { clean: true });
+    if (r.win && r.clean && r.maxStress <= SAFETY) return { ...c, maxStress: r.maxStress, clean: true, jump: r.jump, tested, total: cands.length };
+  }
+  return { tested, total: cands.length };
+}
+
+// Najtańszy zestaw ramp z czystym lądowaniem
 function solveJump(level) {
   const [xL, yL] = level.edgeL;
   const [xR] = level.edgeR;
@@ -478,15 +541,16 @@ function solveJump(level) {
   const landings = [null];
   for (const prof of [[], ...rampProfiles(3, 8)]) for (const e of [0, 2, 4, 6, 8]) if (prof.length || e) landings.push({ prof, e });
 
-  // 1) same rampy startowe: odrzuć te, po których motocykl nie dolatuje w pobliże drugiego brzegu
+  // 1) same rampy startowe: odrzuć te, po których pojazd chybia obręczy, rozbija się po drodze
+  //    albo nie dolatuje w pobliże drugiego brzegu
   const kept = [];
   let tested = 0;
   for (const t of takeoffs) {
     const beams = jumpCandidate(level, t, null);
     if (!beams) continue;
     tested++;
-    const r = jumpSimulate(level, beams);
-    if (r.win || r.reachX >= xR - 9) kept.push(t);
+    const r = jumpSimulate(level, beams, { clean: true });
+    if (r.win || (!r.ring && r.reachX >= xR - 9)) kept.push(t);
   }
   // 2) pary rampa startowa + rampa lądowania, od najtańszych
   const cands = [];
@@ -497,16 +561,12 @@ function solveJump(level) {
     }
   }
   cands.sort((a, b) => a.cost - b.cost);
-  let firstWin = null;
   for (const c of cands.slice(0, 4000)) {
     tested++;
-    const r = jumpSimulate(level, c.beams);
-    if (!r.win || r.maxStress > SAFETY) continue;
-    const res = { ...c, maxStress: r.maxStress, clean: r.clean, jump: r.jump, tested, total: cands.length };
-    if (r.clean) return res;
-    if (!firstWin) firstWin = res;
+    const r = jumpSimulate(level, c.beams, { clean: true });
+    if (r.win && r.clean && r.maxStress <= SAFETY) return { ...c, maxStress: r.maxStress, clean: true, jump: r.jump, tested, total: cands.length };
   }
-  return firstWin || { tested, total: cands.length };
+  return { tested, total: cands.length };
 }
 
 function allCandidates(level) {
@@ -536,7 +596,7 @@ function allCandidates(level) {
 }
 
 function solve(level) {
-  if (level.jump) return solveJump(level);
+  if (level.jump) return level.islands.length ? solveIslands(level) : solveJump(level);
   const cands = allCandidates(level);
   let tested = 0;
   for (const c of cands) {
@@ -583,7 +643,7 @@ function main() {
         const o = r.opt;
         const extra = r.charges ? `, ładunki ${r.charges.length}/${lv.charges}` : '';
         const shape = lv.jump
-          ? `rampa [${o.takeoff.prof}]${o.takeoff.lip !== lv.edgeL[0] ? ' nawis ' + (o.takeoff.lip - lv.edgeL[0]) : ''}, lądowanie ${o.landing ? `[${o.landing.prof}]${o.landing.e ? ' +' + o.landing.e + ' m' : ''}` : 'brak'}, skok ${r.jump.toFixed(1)} m, ${r.clean ? 'czysto' : 'WYWROTKA'}`
+          ? `rampa [${o.takeoff.prof}]${o.takeoff.lip !== lv.edgeL[0] ? ' nawis ' + (o.takeoff.lip - lv.edgeL[0]) : ''}${(o.mids || []).map(m => `, wyspa [${m}]`).join('')}, lądowanie ${o.landing ? `[${o.landing.prof}]${o.landing.e ? ' +' + o.landing.e + ' m' : ''}` : 'brak'}, skok ${r.jump.toFixed(1)} m, ${r.clean ? 'czysto' : 'WYWROTKA'}`
           : lv.drawbridge ? `skrzydło, krok ${o.step}, dół ${o.h}, góra ${o.a}${o.tail ? `, ogon h${o.tailD} (bloki ${o.cw}${o.heavy ? '+warstwa' : ''})` : ''}${o.cables ? ', liny ' + o.cables : ''}${o.appH ? ', dojazd h' + o.appH : ''}` : `${o.kind}, krok ${o.step}, ${o.side === 'above' ? 'nad' : 'pod'}, h${o.h}, kotwy ${o.links}`;
         console.log(`${num}. ${lv.name.padEnd(22)} budżet ${String(budget).padStart(6)}  wzorzec ${r.cost} (${shape}, naprężenie ${(r.maxStress * 100).toFixed(0)}%${extra})  [${r.tested}/${r.total}]`);
       } else {
