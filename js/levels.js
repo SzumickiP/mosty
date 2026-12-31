@@ -745,9 +745,9 @@
   // w skoczni 75% – jest za ostry: ok. 3–4% powyżej najtańszego znalezionego mostu.
   // Klucz to numer planszy. Po przebudowie planszy albo zmianie jej budżetu próg trzeba ustalić od nowa.
   const STAR3 = [
-    [global.LEVELS, { 15: 3650, 21: 3350, 22: 4900 }],
-    [global.MIL_LEVELS, { 6: 3750, 17: 3350, 31: 4700 }],
-    [global.JUMP_LEVELS, { 8: 2300, 11: 2450, 14: 3250, 15: 3250, 27: 4050, 34: 3750, 42: 4000, 44: 4150 }],
+    [global.LEVELS, { 3: 2400, 15: 3650, 21: 3350, 22: 4900 }],
+    [global.MIL_LEVELS, { 3: 2400, 6: 3750, 17: 3350, 23: 5300, 31: 4700 }],
+    [global.JUMP_LEVELS, { 8: 2300, 11: 2450, 14: 3250, 15: 3250, 23: 2250, 27: 4050, 34: 3750, 42: 4000, 44: 4150 }],
   ];
   for (const [levels, costs] of STAR3) {
     for (const [n, cost] of Object.entries(costs)) levels[n - 1].star3 = cost;
