@@ -300,7 +300,7 @@
         $('hint').innerHTML =
           `<b>Cel:</b> zbuduj ${n ? 'rampy, z których' : 'rampę, z której'} ${VEHICLES[lv.vehicle].who} (${Math.round(lv.motoSpeed * 3.6)} km/h) ` +
           `${n ? `doskoczy przez ${n > 1 ? 'wyspy' : 'wyspę'} na drugi brzeg` : 'przeskoczy przepaść'}. ${lv.hint}<br>` +
-          `★ za przeskok · ★ za lądowanie bez wywrotki · ★ za koszt do 75% budżetu. Rampę opieraj na <b>kotwach w podłożu</b>.`;
+          `★ za przeskok · ★ za lądowanie bez wywrotki · ★ za koszt do ${star3Cost(lv).toLocaleString('pl-PL')} zł. Rampę opieraj na <b>kotwach w podłożu</b>.`;
       } else if (lv.drawbridge) {
         const after = lv.spec.after || [];
         $('hint').innerHTML =
@@ -385,10 +385,19 @@
     if (force || html !== lastStatus) { $('hint').innerHTML = html; lastStatus = html; }
   }
 
-  // Gwiazdki: w skoczni ★ za przeskok, ★ za czyste lądowanie, ★ za koszt do 75% budżetu
-  function starsFor(r, cost, budget) {
-    if (S.level.jump) return 1 + (r.clean ? 1 : 0) + (cost <= budget * 0.75 ? 1 : 0);
-    return stars(cost, budget);
+  // Najwyższy koszt na trzy gwiazdki (w skoczni: na gwiazdkę za koszt).
+  // Niektóre plansze mają własny, łagodniejszy próg star3 (js/levels.js).
+  const star3Cost = (lv) => lv.star3 || Math.floor(lv.budget * (lv.jump ? 0.75 : 0.7) + 1e-6);
+  // Dwie gwiazdki: do 85% budżetu, a gdy próg trzech jest wyższy – do połowy drogi między nim a budżetem
+  const star2Cost = (lv) => {
+    const base = lv.budget * 0.85, three = star3Cost(lv);
+    return three >= base ? (three + lv.budget) / 2 : base;
+  };
+
+  // Gwiazdki: w skoczni ★ za przeskok, ★ za czyste lądowanie, ★ za koszt
+  function starsFor(r, cost, lv) {
+    if (lv.jump) return 1 + (r.clean ? 1 : 0) + (cost <= star3Cost(lv) ? 1 : 0);
+    return cost <= star3Cost(lv) ? 3 : cost <= star2Cost(lv) ? 2 : 1;
   }
 
   function toggleRaise() {
@@ -428,11 +437,6 @@
     updateHud();
   }
 
-  function stars(cost, budget) {
-    const r = cost / budget;
-    return r <= 0.7 ? 3 : r <= 0.85 ? 2 : 1;
-  }
-
   function checkResult() {
     if (S.result) return;
     S.result = S.sim.result();
@@ -446,7 +450,7 @@
     const levels = LV();
     if (r.win) {
       const cost = totalCost();
-      const st = starsFor(r, cost, S.level.budget);
+      const st = starsFor(r, cost, S.level);
       if (!S.testMode) {
         const p = progress();
         const best = p.best[S.li];
@@ -457,7 +461,7 @@
       }
       const last = S.li === levels.length - 1;
       const costLine = `Koszt: <b>${cost.toLocaleString('pl-PL')} zł</b> z ${S.level.budget.toLocaleString('pl-PL')} zł.
-        ${st < 3 ? `Trzy gwiazdki za koszt do ${Math.floor(S.level.budget * 0.7).toLocaleString('pl-PL')} zł.` : 'Wzorowa, oszczędna konstrukcja.'}`;
+        ${st < 3 ? `Trzy gwiazdki za koszt do ${star3Cost(S.level).toLocaleString('pl-PL')} zł.` : 'Wzorowa, oszczędna konstrukcja.'}`;
       const check = (ok, text) => `<li class="${ok ? 'ok' : 'no'}">${ok ? '★' : '☆'} ${text}</li>`;
       const body = S.level.jump
         ? `<h2>${r.clean ? 'Skok udany!' : 'Przeskoczył – ale z wywrotką'}</h2>
@@ -465,7 +469,7 @@
            <ul class="star-list">
              ${check(true, `${r.jumps > 1 ? 'Najdłuższy skok' : 'Przeskok'}: <b>${r.jump.toFixed(1)} m</b>`)}
              ${check(r.clean, r.clean ? 'Lądowanie bez wywrotki' : r.cause === 'rider' ? 'Wywrotka – kierowca uderzył o ziemię' : 'Wywrotka – za twarde lądowanie')}
-             ${check(cost <= S.level.budget * 0.75, `Koszt ${cost.toLocaleString('pl-PL')} zł (★ do ${Math.floor(S.level.budget * 0.75).toLocaleString('pl-PL')} zł)`)}
+             ${check(cost <= star3Cost(S.level), `Koszt ${cost.toLocaleString('pl-PL')} zł (★ do ${star3Cost(S.level).toLocaleString('pl-PL')} zł)`)}
            </ul>`
         : S.level.drawbridge
         ? `<h2>Statek przepłynął!</h2>

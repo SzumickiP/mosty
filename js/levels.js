@@ -14,6 +14,7 @@
 //   shells – (militarne) ostrzał: x, y, at – pocisk spada, gdy pierwszy sojusznik minie at
 //   noCharge – (militarne) strefy, w których nie można założyć ładunku: x, w, y, h
 //   rev    – zwiększ po zmianie układu planszy: stare mosty i wyniki graczy przestają do niej pasować
+//   budget – budżet ustalony ręcznie, zamiast wyliczonego (gdy most wzorcowy z Node nie sprawdza się w przeglądarce)
 // Budżety liczy narzędzie tools/budzety.js i zapisuje w js/budgets.js.
 (function (global) {
   'use strict';
@@ -657,7 +658,7 @@
       hint: 'Wiatr hamuje przed obręczą. Weź na niego poprawkę.' },
     { name: 'Auto pod wiatr', rev: 2, vehicle: 'stunt', gap: 16, yL: 10, yR: 8, speed: 18, winds: [{ ax: -6 }], anchorsL: [[-7, 0], [-4, 0], [0, -3], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
       hint: 'Ciężkie auto, wiatr w twarz i twarde lądowanie do złagodzenia.' },
-    { name: 'Wietrzna wyspa', rev: 2, gap: 48, yR: 10, speed: 16, islands: [{ x: 13, w: 14, top: 7 }], winds: [{ x: 0, w: 13, ax: -6 }, { x: 27, w: 19, ax: 5 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
+    { name: 'Wietrzna wyspa', budget: 4500, rev: 2, gap: 48, yR: 10, speed: 16, islands: [{ x: 13, w: 14, top: 7 }], winds: [{ x: 0, w: 13, ax: -6 }, { x: 27, w: 19, ax: 5 }], anchorsL: [[-6, 0], [-3, 0], [0, 0]], anchorsR: [[0, 0], [4, 0]],
       hint: 'Do wyspy pod wiatr, za wyspą z wiatrem.' },
     { name: 'Skalny las', gap: 24, speed: 19, rocks: [{ x: 4, w: 2, top: 10 }, { x: 9, w: 2, top: 11.5 }, { x: 14, w: 2, top: 11 }, { x: 19, w: 2, top: 10 }], anchorsL: [[-8, 0], [-4, 0], [0, 0]], anchorsR: [[0, 0], [4, 0], [8, 0]],
       hint: 'Cztery skały. Lot musi być wysoki przez całą drogę.' },
@@ -739,4 +740,16 @@
   global.DRAW_CHAPTERS = DRAW_CHAPTERS;
   global.JUMP_LEVELS = JUMP_SPECS.map((s, i) => buildJump(s, i, { budgets: global.JUMP_BUDGETS, chapters: JUMP_CHAPTERS }));
   global.JUMP_CHAPTERS = JUMP_CHAPTERS;
+
+  // Osobne progi trzech gwiazdek (koszt w zł) dla plansz, na których zwykły próg – 70% budżetu,
+  // w skoczni 75% – jest za ostry: ok. 3–4% powyżej najtańszego znalezionego mostu.
+  // Klucz to numer planszy. Po przebudowie planszy albo zmianie jej budżetu próg trzeba ustalić od nowa.
+  const STAR3 = [
+    [global.LEVELS, { 15: 3650, 21: 3350, 22: 4900 }],
+    [global.MIL_LEVELS, { 6: 3750, 17: 3350, 31: 4700 }],
+    [global.JUMP_LEVELS, { 8: 2300, 11: 2450, 14: 3250, 15: 3250, 27: 4050, 34: 3750, 42: 4000, 44: 4150 }],
+  ];
+  for (const [levels, costs] of STAR3) {
+    for (const [n, cost] of Object.entries(costs)) levels[n - 1].star3 = cost;
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

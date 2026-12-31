@@ -84,6 +84,7 @@ albo zbudować też rampę lądowania. Każdy rozdział dokłada coś nowego:
 
 W cywilnej, militarnej i zwodzonej gwiazdki są za koszt: 1 za przejście, 2 za koszt do 85% budżetu, 3 za koszt
 do 70% budżetu. W skoczni: ★ za przeskok, ★ za lądowanie bez wywrotki, ★ za koszt do 75% budżetu.
+Kilkanaście plansz z wyjątkowo ciasnym budżetem ma łagodniejsze progi – gra pokazuje je po wygranej, a w skoczni już w opisie celu.
 We wszystkich wersjach kolejna plansza odblokowuje się po przejściu poprzedniej.
 
 ## Struktura
