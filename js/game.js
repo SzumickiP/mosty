@@ -942,9 +942,12 @@
   // ---------- Ukryty tryb testowy ----------
   // Wpisanie z klawiatury „testc12” albo „testm5” otwiera dowolną planszę (także zablokowaną)
   // wersji cywilnej lub militarnej. Wyniki nie są zapisywane, a mosty mają osobny zapis.
+  // Działa tylko lokalnie: w grze otwartej z dysku albo z localhost, nie na stronie publicznej.
+  const TEST_ALLOWED = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   let cheatBuf = '';
   let cheatTimer = 0;
   function cheatKey(e) {
+    if (!TEST_ALLOWED) return false;
     if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return false;
     cheatBuf = (cheatBuf + e.key.toLowerCase()).slice(-12);
     clearTimeout(cheatTimer);
@@ -1906,6 +1909,7 @@
   showStart();
   // Link z kodem testowym, np. index.html#testm5 albo index.html?testc12
   function testFromUrl() {
+    if (!TEST_ALLOWED) return;
     const m = (location.hash + location.search).toLowerCase().match(/test([cmzs])(\d{1,2})/);
     if (m) enterTestMode(CODE_VARIANT[m[1]], +m[2]);
   }
